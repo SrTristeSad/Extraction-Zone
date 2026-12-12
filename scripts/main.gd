@@ -1,0 +1,643 @@
+extends Node3D
+
+const Actor = preload("res://scripts/actor.gd")
+const RaidMap = preload("res://scripts/raid_map.gd")
+const SAVE = "user://extraction_zone.json"
+const LIMIT = 44.0
+var rng := RandomNumberGenerator.new()
+var world: Node3D
+var player: Actor
+var camera: Camera3D
+var enemies: Array = []
+var loot: Array = []
+var mode := "base"
+var bank := 150
+var stash := 0
+var raids := 0
+var wins := 0
+var ammo := 24
+var reserve := 72
+var bag := 0
+var medkits := 1
+var reload_time := 0.0
+var fire_time := 0.0
+var extraction := 0.0
+var raid_time := 0.0
+var notice := ""
+var notice_time := 0.0
+var previous := {}
+var hud: Label
+var hint: Label
+var bag_label: Label
+var hp_bar: ProgressBar
+var extract_bar: ProgressBar
+var overlay: CenterContainer
+var base_title: Label
+var base_info: Label
+var start_button: Button
+var buy_button: Button
+var result := "Prepare-se para a primeira expedicao."
+var upgrade := 0
+var sprint := false
+var extraction_point := Vector3(34, 0, -34)
+const WEST_EXIT := Vector3(-34, 0, -34)
+const RAID_LIMIT := 600.0
+const CONTRACT_TARGET := 3
+var exit_active := Vector3.ZERO
+var contract_crates := 0
+var kills := 0
+var contract_label: Label
+var map_display: RaidMap
+var zoom_target := 21.0
+var stamina := 100.0
+var stamina_bar: ProgressBar
+var exhausted := false
+
+func _ready() -> void:
+	rng.randomize()
+	load_save()
+	make_ui()
+	show_base()
+
+func mat(color: Color, glow: bool = false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.9
+	if glow:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+func box_mesh(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mesh.mesh = b
+	mesh.material_override = mat(color)
+	parent.add_child(mesh)
+	mesh.position = pos
+	return mesh
+
+func solid_box(pos: Vector3, size: Vector3, color: Color) -> void:
+	var body := StaticBody3D.new()
+	world.add_child(body)
+	body.position = pos
+	var shape := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	shape.shape = b
+	body.add_child(shape)
+	box_mesh(body, Vector3.ZERO, size, color)
+
+func prop(asset: String, pos: Vector3, angle: float = 0.0, size: Vector3 = Vector3.ZERO) -> Node3D:
+	var node: Node3D = load("res://assets/Environment/glTF/" + asset + ".gltf").instantiate()
+	world.add_child(node)
+	node.position = pos
+	node.rotation.y = angle
+	if size != Vector3.ZERO:
+		var body := StaticBody3D.new()
+		node.add_child(body)
+		var cs := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = size
+		cs.shape = b
+		body.add_child(cs)
+		cs.position.y = size.y * 0.5
+	return node
+
+func make_world() -> void:
+	if is_instance_valid(world):
+		world.free()
+	world = Node3D.new()
+	add_child(world)
+	var env := WorldEnvironment.new()
+	var settings := Environment.new()
+	settings.background_mode = Environment.BG_COLOR
+	settings.background_color = Color("80929a")
+	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	settings.ambient_light_color = Color("e2edf1")
+	settings.ambient_light_energy = 0.85
+	env.environment = settings
+	world.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -32, 0)
+	sun.light_energy = 1.3
+	sun.shadow_enabled = true
+	world.add_child(sun)
+	solid_box(Vector3(0,-0.2,0), Vector3(94,0.4,94), Color("777c62"))
+	box_mesh(world, Vector3(0,0.015,0), Vector3(11,0.025,88), Color("555c60"))
+	box_mesh(world, Vector3(0,0.02,0), Vector3(88,0.025,9), Color("555c60"))
+	for i in range(-8,9):
+		box_mesh(world, Vector3(0,0.04,i*5), Vector3(0.16,0.02,2.4), Color("c4bda3"))
+	for x in [-45,45]:
+		solid_box(Vector3(x,0.65,0), Vector3(1,1.3,92), Color("59605c"))
+	for z in [-45,45]:
+		solid_box(Vector3(0,0.65,z), Vector3(90,1.3,1), Color("59605c"))
+	# Four distinct compounds around the central road. The spawn and extraction corners stay clear.
+	for sx in [-1,1]:
+		for sz in [-1,1]:
+			var cx: float = sx * 20.0
+			var cz: float = sz * 19.0
+			box_mesh(world, Vector3(cx,0.035,cz), Vector3(24,0.05,23), Color("969689"))
+			prop("Structure_1", Vector3(cx,0,cz-7), 0.0, Vector3(8,3.4,4))
+			prop("Container_Long", Vector3(cx-7,0,cz+4), PI/2, Vector3(4.4,2.2,2.1))
+			prop("Container_Small", Vector3(cx+6,0,cz+3), 0.0, Vector3(2.4,2,2.1))
+			prop("SackTrench", Vector3(cx+2,0,cz+8), 0.0, Vector3(3.5,0.8,1.2))
+			prop("Debris_BrokenCar", Vector3(cx-1,0,cz+3), 0.4, Vector3(3,1.2,1.5))
+			prop("ExplodingBarrel", Vector3(cx+5,0,cz-1))
+			prop("Pallet", Vector3(cx-4,0,cz-1))
+	for i in range(20):
+		var p := Vector3(rng.randf_range(-40,40),0,rng.randf_range(-40,40))
+		if abs(p.x) > 31 and p.distance_to(Vector3(-34,0,34)) > 7 and p.distance_to(extraction_point) > 7 and p.distance_to(WEST_EXIT) > 7:
+			prop("Tree_" + str(rng.randi_range(1,4)), p, rng.randf_range(0,TAU), Vector3(0.8,3,0.8))
+	mark_exit(extraction_point, "NASCENTE")
+	mark_exit(WEST_EXIT, "POENTE")
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = zoom_target
+	camera.current = true
+	world.add_child(camera)
+
+func mark_exit(point: Vector3, title: String) -> void:
+	var ring := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 3.5
+	cylinder.bottom_radius = 3.5
+	cylinder.height = 0.05
+	ring.mesh = cylinder
+	ring.material_override = mat(Color("4cae72"),true)
+	world.add_child(ring)
+	ring.position = point + Vector3(0,0.06,0)
+	var sign := Label3D.new()
+	sign.text = "EXTRACAO / " + title
+	sign.font_size = 65
+	sign.pixel_size = 0.012
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	world.add_child(sign)
+	sign.position = point + Vector3(0,2.2,0)
+
+func spawn_actor(pos: Vector3, hostile: bool) -> Actor:
+	var actor := Actor.new()
+	world.add_child(actor)
+	actor.position = pos
+	actor.setup(hostile)
+	actor.origin = pos
+	actor.patrol = pos
+	return actor
+
+func start_raid() -> void:
+	mode = "raid"
+	overlay.hide()
+	make_world()
+	enemies.clear()
+	loot.clear()
+	ammo = 24
+	reserve = 72
+	bag = 0
+	medkits = 1
+	reload_time = 0
+	fire_time = 0.3
+	extraction = 0
+	raid_time = 0
+	contract_crates = 0
+	kills = 0
+	stamina = 100.0
+	exhausted = false
+	exit_active = Vector3.ZERO
+	previous.clear()
+	player = spawn_actor(Vector3(-34,0,34), false)
+	for pos in [Vector3(-25,0,8),Vector3(-12,0,-9),Vector3(12,0,13),Vector3(29,0,15),Vector3(12,0,-28),Vector3(25,0,-8),Vector3(-30,0,-25),Vector3(4,0,-34)]:
+		var hostile := spawn_actor(pos, true)
+		hostile.health = 70
+		hostile.cooldown = rng.randf_range(0.3,1.2)
+		enemies.append(hostile)
+	for sx in [-1,1]:
+		for sz in [-1,1]:
+			for offset in [Vector3(-3,0,-2),Vector3(3,0,5),Vector3(0,0,9)]:
+				spawn_loot(Vector3(sx*20,0,sz*19)+offset, rng.randi_range(15,45), "Crate")
+	for pos in [Vector3(-10,0,25), Vector3(10,0,-12), Vector3(29,0,-30)]:
+		spawn_loot(pos, 0, "Health")
+	update_camera(1.0)
+	announce("Contrato opcional: recolha 3 caixas. Duas saidas ao norte.")
+
+func spawn_loot(pos: Vector3, value: int, kind: String) -> void:
+	var node := prop(kind,pos)
+	var label := Label3D.new()
+	label.text = "KIT MEDICO" if kind == "Health" else "SUPRIMENTOS"
+	label.font_size = 42
+	label.pixel_size = 0.007
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = Color("ffe3a0")
+	node.add_child(label)
+	label.position.y = 1.25
+	loot.append({"node": node, "value": value, "kind": kind})
+
+func pressed_once(key: Key) -> bool:
+	var now := Input.is_physical_key_pressed(key)
+	var before: bool = previous.get(key,false)
+	previous[key] = now
+	return now and not before
+
+func _physics_process(delta: float) -> void:
+	if mode != "raid":
+		return
+	raid_time += delta
+	if raid_time >= RAID_LIMIT:
+		finish(false,"Tempo esgotado. Evacuacao encerrada.")
+		return
+	fire_time = maxf(0,fire_time-delta)
+	notice_time = maxf(0,notice_time-delta)
+	if pressed_once(KEY_ESCAPE):
+		finish(false,"Expedicao abandonada.")
+		return
+	var movement := Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
+	var aim := mouse_ground()
+	player.face(aim)
+	if exhausted and stamina >= 25.0:
+		exhausted = false
+	sprint = Input.is_physical_key_pressed(KEY_SHIFT) and movement.length_squared() > 0.01 and not exhausted
+	if sprint:
+		stamina = maxf(0.0, stamina - delta * 19.0)
+		if stamina <= 0.0:
+			exhausted = true
+			sprint = false
+	else:
+		stamina = minf(100.0, stamina + delta * 13.0)
+	var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not sprint and reload_time <= 0 and ammo > 0
+	player.move_actor(movement, 7.0 if sprint else 4.7, firing)
+	if reload_time > 0:
+		reload_time -= delta
+		if reload_time <= 0:
+			var count := mini(24-ammo,reserve)
+			ammo += count
+			reserve -= count
+	if pressed_once(KEY_R):
+		begin_reload()
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and ammo <= 0 and not sprint:
+		begin_reload()
+	if firing and fire_time <= 0 and reload_time <= 0:
+		if ammo > 0:
+			ammo -= 1
+			fire_time = 0.16
+			shoot(player,aim,24+upgrade*5,36.0)
+			for hostile in enemies:
+				if is_instance_valid(hostile) and not hostile.dead and hostile.position.distance_to(player.position) < 23:
+					hostile.alert = 5.0
+					hostile.last_seen = player.position
+		else:
+			begin_reload()
+	if pressed_once(KEY_E):
+		collect_nearby()
+	if pressed_once(KEY_H) and medkits > 0 and player.health < 100:
+		medkits -= 1
+		player.health = mini(100,player.health+45)
+		announce("Tratamento aplicado.")
+	for hostile in enemies:
+		if is_instance_valid(hostile) and not hostile.dead:
+			update_enemy(hostile,delta)
+			if player.health <= 0:
+				finish(false,"Voce morreu na zona hostil.")
+				return
+	var nearest := nearest_exit()
+	if player.position.distance_to(nearest) < 3.5:
+		if exit_active != nearest:
+			extraction = 0.0
+			exit_active = nearest
+		extraction += delta
+		if extraction >= 5.0:
+			finish(true,"Extracao concluida.")
+			return
+	else:
+		extraction = 0
+		exit_active = Vector3.ZERO
+	update_camera(delta)
+	update_hud()
+
+func nearest_exit() -> Vector3:
+	return WEST_EXIT if player.position.distance_squared_to(WEST_EXIT) < player.position.distance_squared_to(extraction_point) else extraction_point
+
+func _unhandled_input(event: InputEvent) -> void:
+	if mode != "raid":
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_target = maxf(14.0, zoom_target - 2.0)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_target = minf(38.0, zoom_target + 2.0)
+
+func mouse_ground() -> Vector3:
+	var mouse := get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(mouse)
+	var direction := camera.project_ray_normal(mouse)
+	var hit: Variant = Plane(Vector3.UP,0).intersects_ray(origin,direction)
+	return hit if hit != null else player.position + Vector3.FORWARD
+
+func update_camera(delta: float) -> void:
+	var target: Vector3 = player.position + Vector3(0,23,19)
+	camera.position = camera.position.lerp(target, minf(1,delta*8))
+	camera.size = lerpf(camera.size, zoom_target, minf(1,delta*8))
+	camera.look_at(camera.position-Vector3(0,23,19),Vector3.UP)
+
+func begin_reload() -> void:
+	if ammo < 24 and reserve > 0 and reload_time <= 0:
+		reload_time = 1.25
+
+func ray(from: Vector3, to: Vector3, shooter: Actor) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from,to,3,[shooter.get_rid()])
+	return world.get_world_3d().direct_space_state.intersect_ray(query)
+
+func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> void:
+	var start := shooter.position + Vector3(0,1.15,0)
+	var dir := Vector3(target.x-start.x,0,target.z-start.z).normalized()
+	if dir.length_squared() < 0.001:
+		return
+	var end := start + dir * distance
+	var hit := ray(start,end,shooter)
+	if not hit.is_empty():
+		end = hit.position
+		var victim = hit.collider
+		if victim is Actor and victim != shooter and not victim.dead:
+			victim.health -= damage
+			if victim.health <= 0 and victim.enemy:
+				victim.dead = true
+				if shooter == player:
+					kills += 1
+				victim.collision_layer = 0
+				victim.collision_mask = 0
+				victim.play_anim("Death")
+				spawn_loot(victim.position, rng.randi_range(10,30), "Crate")
+	var length := start.distance_to(end)
+	if length > 0.05:
+		var tracer := box_mesh(world,(start+end)*0.5,Vector3(0.045,0.045,length),Color("ffd26f"))
+		tracer.material_override = mat(Color("ffd26f"),true)
+		tracer.look_at(end)
+		get_tree().create_timer(0.08).timeout.connect(func():
+			if is_instance_valid(tracer):
+				tracer.queue_free())
+
+func update_enemy(hostile: Actor, delta: float) -> void:
+	hostile.cooldown -= delta
+	hostile.alert = maxf(0,hostile.alert-delta)
+	var distance := hostile.position.distance_to(player.position)
+	var visible := false
+	if distance < 18:
+		var hit := ray(hostile.position+Vector3(0,1.1,0),player.position+Vector3(0,1.1,0),hostile)
+		visible = not hit.is_empty() and hit.collider == player
+	if visible:
+		hostile.alert = 6
+		hostile.last_seen = player.position
+	var target: Vector3 = hostile.patrol
+	var speed := 1.8
+	if hostile.alert > 0:
+		target = hostile.last_seen
+		speed = 3.3
+	elif hostile.position.distance_to(target) < 1.1:
+		hostile.patrol = hostile.origin + Vector3(rng.randf_range(-5,5),0,rng.randf_range(-5,5))
+		target = hostile.patrol
+	hostile.face(player.position if visible else target)
+	var direction := (target-hostile.position).normalized()
+	direction.y = 0
+	if visible and distance < 10:
+		direction = Vector3.ZERO
+		if hostile.cooldown <= 0:
+			hostile.cooldown = rng.randf_range(0.85,1.5)
+			shoot(hostile,player.position+Vector3(rng.randf_range(-0.8,0.8),0,rng.randf_range(-0.8,0.8)),9,20.0)
+	elif hostile.position.distance_to(target) < 0.6:
+		direction = Vector3.ZERO
+	if direction.length_squared() > 0.01:
+		var ahead := hostile.position + Vector3(0,0.65,0)
+		var block := ray(ahead,ahead+direction*1.5,hostile)
+		if not block.is_empty() and block.collider is StaticBody3D:
+			var left := direction.rotated(Vector3.UP,PI/2)
+			var right := -left
+			var left_hit := ray(ahead,ahead+left*2.2,hostile)
+			var right_hit := ray(ahead,ahead+right*2.2,hostile)
+			if left_hit.is_empty() and right_hit.is_empty():
+				direction = left if (ahead+left*2.2).distance_to(target) <= (ahead+right*2.2).distance_to(target) else right
+			elif left_hit.is_empty():
+				direction = left
+			elif right_hit.is_empty():
+				direction = right
+			else:
+				direction = -direction
+	hostile.move_actor(direction,speed,visible and distance < 10)
+
+func collect_nearby() -> void:
+	var best := -1
+	var distance := 2.3
+	for i in range(loot.size()):
+		var d: float = player.position.distance_to(loot[i].node.position)
+		if d < distance:
+			best = i
+			distance = d
+	if best < 0:
+		announce("Nenhum item ao alcance.")
+		return
+	var item: Dictionary = loot[best]
+	if item.kind == "Health":
+		medkits += 1
+		announce("Kit medico coletado.")
+	else:
+		if bag + item.value > 250:
+			announce("Mochila cheia. Extraia para guardar os recursos.")
+			return
+		bag += item.value
+		contract_crates += 1
+		reserve += 8
+		announce("Suprimentos +%d | Municao +8" % item.value)
+	item.node.queue_free()
+	loot.remove_at(best)
+
+func announce(message: String) -> void:
+	notice = message
+	notice_time = 3.5
+
+func finish(success: bool, message: String) -> void:
+	raids += 1
+	if success:
+		wins += 1
+		stash += bag
+		var bonus := 75 if contract_crates >= CONTRACT_TARGET else 0
+		bank += bag + bonus
+		result = "%s\nRecursos preservados: %d | Creditos: %d\nContrato: +%d | Inimigos abatidos: %d" % [message,bag,bag+bonus,bonus,kills]
+	else:
+		result = "%s\nRecursos perdidos: %d | Inimigos abatidos: %d" % [message,bag,kills]
+	bag = 0
+	save_game()
+	show_base()
+
+func load_save() -> void:
+	if not FileAccess.file_exists(SAVE):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if data is Dictionary:
+		bank = int(data.get("bank",150))
+		stash = int(data.get("stash",0))
+		raids = int(data.get("raids",0))
+		wins = int(data.get("wins",0))
+		upgrade = int(data.get("upgrade",0))
+
+func save_game() -> void:
+	var file := FileAccess.open(SAVE,FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade}))
+
+func buy_upgrade() -> void:
+	var cost := 100 + upgrade*80
+	if bank >= cost and upgrade < 4:
+		bank -= cost
+		upgrade += 1
+		save_game()
+		show_base()
+
+func show_base() -> void:
+	mode = "base"
+	if is_instance_valid(world):
+		remove_child(world)
+		world.queue_free()
+		world = null
+	overlay.show()
+	hud.hide()
+	bag_label.hide()
+	hp_bar.hide()
+	extract_bar.hide()
+	hint.hide()
+	contract_label.hide()
+	map_display.hide()
+	stamina_bar.hide()
+	base_info.text = "%s\n\nCreditos: %d   |   Recursos guardados: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
+	buy_button.text = "Melhorar arma — %d creditos" % (100+upgrade*80) if upgrade < 4 else "Arma no nivel maximo"
+	buy_button.disabled = bank < 100+upgrade*80 or upgrade >= 4
+
+func update_hud() -> void:
+	hud.show()
+	bag_label.show()
+	hp_bar.show()
+	hint.show()
+	hud.text = "VIDA %d/100    |    MUNICAO %d / %d%s    |    KITS %d" % [maxi(0,player.health),ammo,reserve,"  RECARREGANDO" if reload_time>0 else "",medkits]
+	hp_bar.value = player.health
+	var dir: Vector3 = nearest_exit()-player.position
+	var compass := "N" if dir.z < 0 else "S"
+	compass += "L" if dir.x > 0 else "O"
+	bag_label.text = "MOCHILA %d/250   |   EXTRACAO %dm %s   |   %02d:%02d" % [bag,int(dir.length()),compass,int(raid_time/60.0),int(raid_time)%60]
+	var remaining := maxi(0,ceili(RAID_LIMIT-raid_time))
+	contract_label.show()
+	contract_label.text = "EVACUACAO %02d:%02d | CONTRATO %d/%d | ABATES %d" % [int(remaining/60.0),remaining%60,mini(contract_crates,CONTRACT_TARGET),CONTRACT_TARGET,kills]
+	contract_label.modulate = Color("ff8a75") if remaining < 60 else Color.WHITE
+	stamina_bar.show()
+	stamina_bar.value = stamina
+	map_display.show()
+	map_display.refresh(player.position, [extraction_point, WEST_EXIT])
+	hint.text = notice if notice_time > 0 else "WASD mover | Mouse mirar | Clique atirar | R recarregar | E coletar | H curar | Shift correr | Roda zoom"
+	extract_bar.visible = extraction > 0
+	extract_bar.value = extraction
+
+func make_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	hud = Label.new()
+	hud.position = Vector2(25,18)
+	hud.add_theme_font_size_override("font_size",22)
+	hud.add_theme_color_override("font_outline_color",Color.BLACK)
+	hud.add_theme_constant_override("outline_size",6)
+	root.add_child(hud)
+	hp_bar = ProgressBar.new()
+	hp_bar.position = Vector2(25,50)
+	hp_bar.size = Vector2(240,14)
+	hp_bar.show_percentage = false
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hp_bar)
+	bag_label = Label.new()
+	bag_label.position = Vector2(25,74)
+	bag_label.add_theme_font_size_override("font_size",19)
+	bag_label.add_theme_color_override("font_outline_color",Color.BLACK)
+	bag_label.add_theme_constant_override("outline_size",6)
+	root.add_child(bag_label)
+	contract_label = Label.new()
+	contract_label.position = Vector2(25,105)
+	contract_label.add_theme_font_size_override("font_size",18)
+	contract_label.add_theme_color_override("font_outline_color",Color.BLACK)
+	contract_label.add_theme_constant_override("outline_size",6)
+	root.add_child(contract_label)
+	stamina_bar = ProgressBar.new()
+	stamina_bar.position = Vector2(25,131)
+	stamina_bar.size = Vector2(240,10)
+	stamina_bar.show_percentage = false
+	stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stamina_style := StyleBoxFlat.new()
+	stamina_style.bg_color = Color("e4bb58")
+	stamina_bar.add_theme_stylebox_override("fill",stamina_style)
+	root.add_child(stamina_bar)
+	map_display = RaidMap.new()
+	root.add_child(map_display)
+	map_display.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	map_display.offset_left = -205
+	map_display.offset_right = -15
+	map_display.offset_top = 15
+	map_display.offset_bottom = 205
+	hint = Label.new()
+	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	hint.offset_top = -50
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size",18)
+	hint.add_theme_color_override("font_outline_color",Color.BLACK)
+	hint.add_theme_constant_override("outline_size",6)
+	root.add_child(hint)
+	extract_bar = ProgressBar.new()
+	extract_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	extract_bar.offset_left = -180
+	extract_bar.offset_right = 180
+	extract_bar.offset_top = -100
+	extract_bar.offset_bottom = -70
+	extract_bar.max_value = 5
+	extract_bar.show_percentage = true
+	extract_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(extract_bar)
+	overlay = CenterContainer.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(overlay)
+	var background := ColorRect.new()
+	background.color = Color("18262d")
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(background)
+	root.move_child(background,0)
+	overlay.visibility_changed.connect(func(): background.visible = overlay.visible)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(600,400)
+	overlay.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_"+side,32)
+	panel.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",18)
+	margin.add_child(column)
+	base_title = Label.new()
+	base_title.text = "EXTRACTION ZONE"
+	base_title.add_theme_font_size_override("font_size",38)
+	base_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(base_title)
+	var sub := Label.new()
+	sub.text = "POSTO DE COMANDO  /  SINGLE PLAYER"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(sub)
+	base_info = Label.new()
+	base_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	base_info.add_theme_font_size_override("font_size",20)
+	column.add_child(base_info)
+	start_button = Button.new()
+	start_button.text = "INICIAR EXPEDICAO"
+	start_button.custom_minimum_size.y = 48
+	column.add_child(start_button)
+	start_button.pressed.connect(start_raid)
+	buy_button = Button.new()
+	buy_button.custom_minimum_size.y = 40
+	column.add_child(buy_button)
+	buy_button.pressed.connect(buy_upgrade)
+	var exit := Button.new()
+	exit.text = "Sair"
+	column.add_child(exit)
+	exit.pressed.connect(func(): get_tree().quit())

@@ -1,0 +1,5 @@
+.godot/
+assets/
+*.tmp
+
+backup_codigo_*/
