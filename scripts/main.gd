@@ -106,7 +106,7 @@ var map_display: RaidMap
 var zoom_target := 21.0
 const CAMERA_OFFSET := Vector3(0,23,19)
 var camera_center := Vector3.ZERO
-var combat_feedback: Control
+var combat_feedback: CombatFeedback
 var player_shot_time := 0.0
 var stamina := 100.0
 var stamina_bar: ProgressBar
@@ -600,7 +600,9 @@ func _physics_process(delta: float) -> void:
 		exit_active = Vector3.ZERO
 	update_camera(delta)
 	combat_feedback.usable = not inventory_open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_HIDDEN
+	var desired_mouse_mode := Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_HIDDEN
+	if Input.mouse_mode != desired_mouse_mode:
+		Input.mouse_mode = desired_mouse_mode
 	# Orange reticle when the aimed ray ends on scenery before an opponent.
 	if not inventory_open:
 		var start := player.position+Vector3.UP*1.15
