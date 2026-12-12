@@ -17,7 +17,28 @@ var raids := 0
 var wins := 0
 var ammo := 24
 var reserve := 72
+const BAG_SLOTS := 8
+const MEDKIT_LIMIT := 3
+const WEAPONS := [
+	{"name":"AK", "model":"AK", "mag":24, "reserve":72, "damage":24, "delay":0.16, "reload":1.25, "range":36.0, "price":0},
+	{"name":"SMG", "model":"SMG", "mag":32, "reserve":96, "damage":16, "delay":0.10, "reload":1.05, "range":25.0, "price":180},
+	{"name":"Rifle de precisao", "model":"Sniper", "mag":5, "reserve":25, "damage":65, "delay":0.85, "reload":1.75, "range":50.0, "price":350}
+]
+var inventory: Array[Dictionary] = []
 var bag := 0
+var weapon_index := 0
+var unlocked: Array[int] = [0]
+var armor_unlocked := false
+var armor_enabled := false
+var armor := 0
+var inventory_open := false
+var selected_slot := 0
+var inventory_panel: PanelContainer
+var inventory_text: Label
+var weapon_button: Button
+var armor_button: Button
+var weapon_choice: OptionButton
+var action_lock := 0.0
 var medkits := 1
 var reload_time := 0.0
 var fire_time := 0.0
@@ -184,14 +205,23 @@ func spawn_actor(pos: Vector3, hostile: bool) -> Actor:
 	actor.patrol = pos
 	return actor
 
+func weapon() -> Dictionary:
+	return WEAPONS[weapon_index]
+
 func start_raid() -> void:
 	mode = "raid"
 	overlay.hide()
 	make_world()
 	enemies.clear()
 	loot.clear()
-	ammo = 24
-	reserve = 72
+	ammo = int(weapon().mag)
+	reserve = int(weapon().reserve)
+	inventory.clear()
+	inventory_open = false
+	inventory_panel.hide()
+	selected_slot = 0
+	action_lock = 0.25
+	armor = 60 if armor_enabled and armor_unlocked else 0
 	bag = 0
 	medkits = 1
 	reload_time = 0
@@ -205,6 +235,7 @@ func start_raid() -> void:
 	exit_active = Vector3.ZERO
 	previous.clear()
 	player = spawn_actor(Vector3(-34,0,34), false)
+	player.set_weapon(str(weapon().model))
 	for pos in [Vector3(-25,0,8),Vector3(-12,0,-9),Vector3(12,0,13),Vector3(29,0,15),Vector3(12,0,-28),Vector3(25,0,-8),Vector3(-30,0,-25),Vector3(4,0,-34)]:
 		var hostile := spawn_actor(pos, true)
 		hostile.health = 70
@@ -219,17 +250,63 @@ func start_raid() -> void:
 	update_camera(1.0)
 	announce("Contrato opcional: recolha 3 caixas. Duas saidas ao norte.")
 
-func spawn_loot(pos: Vector3, value: int, kind: String) -> void:
-	var node := prop(kind,pos)
+func spawn_loot(pos: Vector3, value: int, kind: String, saved: Dictionary = {}) -> void:
+	var data := saved.duplicate()
+	if data.is_empty():
+		data = {"kind":kind, "value":value, "name":"Suprimentos", "model":"Crate"}
+		match kind:
+			"Health":
+				data.name = "Kit medico"
+				data.model = "Health"
+			"Weapon":
+				data.name = "AK recuperado (venda)"
+				data.model = "CardboardBoxes_1"
+			"Salvage":
+				data.name = "Pecas de equipamento"
+				data.model = "CardboardBoxes_2"
+	var node: Node3D
+	if data.kind == "Weapon":
+		node = load("res://assets/Guns/glTF/AK.gltf").instantiate()
+		world.add_child(node)
+		node.position = pos + Vector3(0,0.15,0)
+	else:
+		node = prop(str(data.model),pos)
 	var label := Label3D.new()
-	label.text = "KIT MEDICO" if kind == "Health" else "SUPRIMENTOS"
+	label.text = str(data.name).to_upper()
 	label.font_size = 42
 	label.pixel_size = 0.007
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.modulate = Color("ffe3a0")
 	node.add_child(label)
 	label.position.y = 1.25
-	loot.append({"node": node, "value": value, "kind": kind})
+	loot.append({"node": node, "data": data})
+
+func recount_bag() -> void:
+	bag = 0
+	contract_crates = 0
+	for item in inventory:
+		bag += int(item.value)
+		if item.kind == "Crate":
+			contract_crates += 1
+
+func refresh_inventory() -> void:
+	var lines := PackedStringArray(["MOCHILA | %d/%d slots | %d creditos" % [inventory.size(),BAG_SLOTS,bag], ""])
+	for i in range(BAG_SLOTS):
+		var line := "Vazio"
+		if i < inventory.size():
+			line = "%s  |  %d cr" % [inventory[i].name,inventory[i].value]
+		lines.append(("> " if selected_slot == i else "   ") + "%d. %s" % [i+1,line])
+	lines.append("\n1-8 selecionar | G largar | TAB fechar\nO combate continua enquanto a mochila esta aberta.")
+	inventory_text.text = "\n".join(lines)
+
+func drop_selected() -> void:
+	if selected_slot >= inventory.size():
+		return
+	var item: Dictionary = inventory.pop_at(selected_slot)
+	spawn_loot(player.position + Vector3(0.8,0,0.0), int(item.value), str(item.kind), item)
+	recount_bag()
+	refresh_inventory()
+	announce("Item largado: " + str(item.name))
 
 func pressed_once(key: Key) -> bool:
 	var now := Input.is_physical_key_pressed(key)
@@ -249,9 +326,24 @@ func _physics_process(delta: float) -> void:
 	if pressed_once(KEY_ESCAPE):
 		finish(false,"Expedicao abandonada.")
 		return
+	action_lock = maxf(0.0,action_lock-delta)
+	if pressed_once(KEY_TAB):
+		inventory_open = not inventory_open
+		inventory_panel.visible = inventory_open
+		action_lock = 0.25
+		refresh_inventory()
+	for i in range(BAG_SLOTS):
+		if pressed_once([KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8][i]) and inventory_open:
+			selected_slot = i
+			refresh_inventory()
+	if pressed_once(KEY_G) and inventory_open:
+		drop_selected()
 	var movement := Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	var aim := mouse_ground()
-	player.face(aim)
+	if not inventory_open:
+		player.face(aim)
+	else:
+		movement = Vector3.ZERO
 	if exhausted and stamina >= 25.0:
 		exhausted = false
 	sprint = Input.is_physical_key_pressed(KEY_SHIFT) and movement.length_squared() > 0.01 and not exhausted
@@ -262,32 +354,32 @@ func _physics_process(delta: float) -> void:
 			sprint = false
 	else:
 		stamina = minf(100.0, stamina + delta * 13.0)
-	var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not sprint and reload_time <= 0 and ammo > 0
+	var firing := not inventory_open and action_lock <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not sprint and reload_time <= 0 and ammo > 0
 	player.move_actor(movement, 7.0 if sprint else 4.7, firing)
 	if reload_time > 0:
 		reload_time -= delta
 		if reload_time <= 0:
-			var count := mini(24-ammo,reserve)
+			var count := mini(int(weapon().mag)-ammo,reserve)
 			ammo += count
 			reserve -= count
-	if pressed_once(KEY_R):
+	if pressed_once(KEY_R) and not inventory_open:
 		begin_reload()
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and ammo <= 0 and not sprint:
+	if not inventory_open and action_lock <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and ammo <= 0 and not sprint:
 		begin_reload()
 	if firing and fire_time <= 0 and reload_time <= 0:
 		if ammo > 0:
 			ammo -= 1
-			fire_time = 0.16
-			shoot(player,aim,24+upgrade*5,36.0)
+			fire_time = float(weapon().delay)
+			shoot(player,aim,int(weapon().damage)+upgrade*5,float(weapon().range))
 			for hostile in enemies:
 				if is_instance_valid(hostile) and not hostile.dead and hostile.position.distance_to(player.position) < 23:
 					hostile.alert = 5.0
 					hostile.last_seen = player.position
 		else:
 			begin_reload()
-	if pressed_once(KEY_E):
+	if pressed_once(KEY_E) and not inventory_open:
 		collect_nearby()
-	if pressed_once(KEY_H) and medkits > 0 and player.health < 100:
+	if pressed_once(KEY_H) and not inventory_open and medkits > 0 and player.health < 100:
 		medkits -= 1
 		player.health = mini(100,player.health+45)
 		announce("Tratamento aplicado.")
@@ -338,8 +430,8 @@ func update_camera(delta: float) -> void:
 	camera.look_at(camera.position-Vector3(0,23,19),Vector3.UP)
 
 func begin_reload() -> void:
-	if ammo < 24 and reserve > 0 and reload_time <= 0:
-		reload_time = 1.25
+	if ammo < int(weapon().mag) and reserve > 0 and reload_time <= 0:
+		reload_time = float(weapon().reload)
 
 func ray(from: Vector3, to: Vector3, shooter: Actor) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from,to,3,[shooter.get_rid()])
@@ -356,6 +448,10 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 		end = hit.position
 		var victim = hit.collider
 		if victim is Actor and victim != shooter and not victim.dead:
+			if victim == player and armor > 0:
+				var absorbed := mini(armor,ceili(damage * 0.5))
+				armor -= absorbed
+				damage -= absorbed
 			victim.health -= damage
 			if victim.health <= 0 and victim.enemy:
 				victim.dead = true
@@ -364,7 +460,7 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 				victim.collision_layer = 0
 				victim.collision_mask = 0
 				victim.play_anim("Death")
-				spawn_loot(victim.position, rng.randi_range(10,30), "Crate")
+				spawn_loot(victim.position, rng.randi_range(35,60), "Weapon" if rng.randf() < 0.35 else "Salvage")
 	var length := start.distance_to(end)
 	if length > 0.05:
 		var tracer := box_mesh(world,(start+end)*0.5,Vector3(0.045,0.045,length),Color("ffd26f"))
@@ -421,7 +517,7 @@ func update_enemy(hostile: Actor, delta: float) -> void:
 				direction = -direction
 	hostile.move_actor(direction,speed,visible and distance < 10)
 
-func collect_nearby() -> void:
+func nearest_loot() -> int:
 	var best := -1
 	var distance := 2.3
 	for i in range(loot.size()):
@@ -429,23 +525,39 @@ func collect_nearby() -> void:
 		if d < distance:
 			best = i
 			distance = d
+	return best
+
+func collect_nearby() -> void:
+	var best := nearest_loot()
 	if best < 0:
 		announce("Nenhum item ao alcance.")
 		return
-	var item: Dictionary = loot[best]
+	var entry: Dictionary = loot[best]
+	var item: Dictionary = entry.data
 	if item.kind == "Health":
+		if medkits >= MEDKIT_LIMIT:
+			announce("Cinto medico cheio.")
+			return
 		medkits += 1
 		announce("Kit medico coletado.")
 	else:
-		if bag + item.value > 250:
-			announce("Mochila cheia. Extraia para guardar os recursos.")
+		if inventory.size() >= BAG_SLOTS:
+			announce("Mochila cheia. TAB para gerenciar os slots.")
 			return
-		bag += item.value
-		contract_crates += 1
-		reserve += 8
-		announce("Suprimentos +%d | Municao +8" % item.value)
-	item.node.queue_free()
+		inventory.append(item)
+		recount_bag()
+		var extra := 0
+		if item.kind == "Crate" and not item.get("opened",false):
+			extra = 8
+			item.opened = true
+		elif item.kind != "Crate" and not item.get("opened",false):
+			extra = 12
+			item.opened = true
+		reserve += extra
+		announce("%s | +%d creditos | +%d municao" % [item.name,item.value,extra])
+	entry.node.queue_free()
 	loot.remove_at(best)
+	refresh_inventory()
 
 func announce(message: String) -> void:
 	notice = message
@@ -461,6 +573,7 @@ func finish(success: bool, message: String) -> void:
 		result = "%s\nRecursos preservados: %d | Creditos: %d\nContrato: +%d | Inimigos abatidos: %d" % [message,bag,bag+bonus,bonus,kills]
 	else:
 		result = "%s\nRecursos perdidos: %d | Inimigos abatidos: %d" % [message,bag,kills]
+	inventory.clear()
 	bag = 0
 	save_game()
 	show_base()
@@ -474,12 +587,21 @@ func load_save() -> void:
 		stash = int(data.get("stash",0))
 		raids = int(data.get("raids",0))
 		wins = int(data.get("wins",0))
-		upgrade = int(data.get("upgrade",0))
+		upgrade = clampi(int(data.get("upgrade",0)),0,4)
+		for idx in data.get("unlocked",[0]):
+			var n := int(idx)
+			if n >= 0 and n < WEAPONS.size() and n not in unlocked:
+				unlocked.append(n)
+		weapon_index = int(data.get("weapon_index",0))
+		if weapon_index not in unlocked:
+			weapon_index = 0
+		armor_unlocked = bool(data.get("armor_unlocked",false))
+		armor_enabled = armor_unlocked and bool(data.get("armor_enabled",false))
 
 func save_game() -> void:
 	var file := FileAccess.open(SAVE,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade}))
+		file.store_string(JSON.stringify({"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade,"unlocked":unlocked,"weapon_index":weapon_index,"armor_unlocked":armor_unlocked,"armor_enabled":armor_enabled}))
 
 func buy_upgrade() -> void:
 	var cost := 100 + upgrade*80
@@ -489,8 +611,50 @@ func buy_upgrade() -> void:
 		save_game()
 		show_base()
 
+func choose_weapon(index: int) -> void:
+	if index in unlocked:
+		weapon_index = index
+		save_game()
+	refresh_loadout()
+
+func buy_weapon() -> void:
+	var idx := weapon_choice.selected
+	if idx < 0 or idx in unlocked:
+		return
+	var cost := int(WEAPONS[idx].price)
+	if bank >= cost:
+		bank -= cost
+		unlocked.append(idx)
+		weapon_index = idx
+		save_game()
+		show_base()
+
+func toggle_armor() -> void:
+	if not armor_unlocked:
+		if bank < 160:
+			return
+		bank -= 160
+		armor_unlocked = true
+		armor_enabled = true
+	else:
+		armor_enabled = not armor_enabled
+	save_game()
+	show_base()
+
+func refresh_loadout() -> void:
+	var idx := weapon_choice.selected
+	if idx < 0:
+		return
+	var data: Dictionary = WEAPONS[idx]
+	weapon_button.disabled = idx in unlocked or bank < int(data.price)
+	weapon_button.text = "Equipada: " + str(data.name) if idx in unlocked else "Desbloquear %s (%d cr)" % [data.name,data.price]
+	armor_button.text = ("Colete equipado - remover" if armor_enabled else "Equipar colete") if armor_unlocked else "Desbloquear colete (160 cr)"
+	armor_button.disabled = not armor_unlocked and bank < 160
+
 func show_base() -> void:
 	mode = "base"
+	inventory_open = false
+	inventory_panel.hide()
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
@@ -507,18 +671,20 @@ func show_base() -> void:
 	base_info.text = "%s\n\nCreditos: %d   |   Recursos guardados: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
 	buy_button.text = "Melhorar arma — %d creditos" % (100+upgrade*80) if upgrade < 4 else "Arma no nivel maximo"
 	buy_button.disabled = bank < 100+upgrade*80 or upgrade >= 4
+	weapon_choice.select(weapon_index)
+	refresh_loadout()
 
 func update_hud() -> void:
 	hud.show()
 	bag_label.show()
 	hp_bar.show()
 	hint.show()
-	hud.text = "VIDA %d/100    |    MUNICAO %d / %d%s    |    KITS %d" % [maxi(0,player.health),ammo,reserve,"  RECARREGANDO" if reload_time>0 else "",medkits]
+	hud.text = "VIDA %d/100 | COLETE %d | %s %d/%d%s | KITS %d" % [maxi(0,player.health),armor,weapon().name,ammo,reserve," RECARGA" if reload_time>0 else "",medkits]
 	hp_bar.value = player.health
 	var dir: Vector3 = nearest_exit()-player.position
 	var compass := "N" if dir.z < 0 else "S"
 	compass += "L" if dir.x > 0 else "O"
-	bag_label.text = "MOCHILA %d/250   |   EXTRACAO %dm %s   |   %02d:%02d" % [bag,int(dir.length()),compass,int(raid_time/60.0),int(raid_time)%60]
+	bag_label.text = "MOCHILA %d/%d (%d cr) | EXTRACAO %dm %s" % [inventory.size(),BAG_SLOTS,bag,int(dir.length()),compass]
 	var remaining := maxi(0,ceili(RAID_LIMIT-raid_time))
 	contract_label.show()
 	contract_label.text = "EVACUACAO %02d:%02d | CONTRATO %d/%d | ABATES %d" % [int(remaining/60.0),remaining%60,mini(contract_crates,CONTRACT_TARGET),CONTRACT_TARGET,kills]
@@ -527,7 +693,11 @@ func update_hud() -> void:
 	stamina_bar.value = stamina
 	map_display.show()
 	map_display.refresh(player.position, [extraction_point, WEST_EXIT])
-	hint.text = notice if notice_time > 0 else "WASD mover | Mouse mirar | Clique atirar | R recarregar | E coletar | H curar | Shift correr | Roda zoom"
+	var nearby := nearest_loot()
+	var idle_hint := "WASD | Mouse | R recarga | E coletar | H curar | Shift correr | TAB mochila"
+	if nearby >= 0:
+		idle_hint = "E - Coletar: " + str(loot[nearby].data.name)
+	hint.text = notice if notice_time > 0 else idle_hint
 	extract_bar.visible = extraction > 0
 	extract_bar.value = extraction
 
@@ -596,6 +766,22 @@ func make_ui() -> void:
 	extract_bar.show_percentage = true
 	extract_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(extract_bar)
+	inventory_panel = PanelContainer.new()
+	root.add_child(inventory_panel)
+	inventory_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	inventory_panel.offset_left = -260
+	inventory_panel.offset_right = 260
+	inventory_panel.offset_top = -185
+	inventory_panel.offset_bottom = 185
+	inventory_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var inv_margin := MarginContainer.new()
+	for side in ["left","right","top","bottom"]:
+		inv_margin.add_theme_constant_override("margin_"+side,18)
+	inventory_panel.add_child(inv_margin)
+	inventory_text = Label.new()
+	inventory_text.add_theme_font_size_override("font_size",20)
+	inv_margin.add_child(inventory_text)
+	inventory_panel.hide()
 	overlay = CenterContainer.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(overlay)
@@ -613,7 +799,7 @@ func make_ui() -> void:
 		margin.add_theme_constant_override("margin_"+side,32)
 	panel.add_child(margin)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation",18)
+	column.add_theme_constant_override("separation",12)
 	margin.add_child(column)
 	base_title = Label.new()
 	base_title.text = "EXTRACTION ZONE"
@@ -637,6 +823,17 @@ func make_ui() -> void:
 	buy_button.custom_minimum_size.y = 40
 	column.add_child(buy_button)
 	buy_button.pressed.connect(buy_upgrade)
+	weapon_choice = OptionButton.new()
+	for data in WEAPONS:
+		weapon_choice.add_item(str(data.name))
+	column.add_child(weapon_choice)
+	weapon_choice.item_selected.connect(choose_weapon)
+	weapon_button = Button.new()
+	column.add_child(weapon_button)
+	weapon_button.pressed.connect(buy_weapon)
+	armor_button = Button.new()
+	column.add_child(armor_button)
+	armor_button.pressed.connect(toggle_armor)
 	var exit := Button.new()
 	exit.text = "Sair"
 	column.add_child(exit)

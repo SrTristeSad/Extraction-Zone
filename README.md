@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.2
+# Extraction Zone — prototipo 0.3
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -20,7 +20,7 @@ Todos os modelos necessários já estão na pasta `assets/`, extraídos do Toon 
 - Esc: abandonar expedição (perde saque)
 
 ## Ciclo
-Inicie uma expedição no posto de comando, recolha suprimentos nas caixas e procure uma das duas áreas verdes ao norte. Permaneça nela cinco segundos. A extração preserva recursos e gera créditos para aprimorar o dano da arma. Morrer ou abandonar perde os recursos dessa expedição, mas não o progresso salvo. O equipamento inicial é reabastecido gratuitamente em cada partida.
+Inicie uma expedição no posto de comando, recolha suprimentos nas caixas e procure uma das duas áreas verdes ao norte. Permaneça nela cinco segundos. A extração preserva recursos e gera créditos para aprimorar o dano da arma. Morrer ou abandonar perde os recursos dessa expedição, mas não o progresso salvo. O equipamento desbloqueado e selecionado é reabastecido gratuitamente em cada partida; o saque carregado é perdido na derrota.
 
 ## Estrutura
 - `scripts/main.gd`: mapa, UI, expedições, IA, saque, combate e persistência.
@@ -30,7 +30,7 @@ Inicie uma expedição no posto de comando, recolha suprimentos nas caixas e pro
 
 O save local está em `user://extraction_zone.json`.
 
-## Limites da versão
+## Limites históricos da versão 0.1
 Protótipo inicial: arma única com melhorias de dano, inventário de capacidade numérica (ainda sem slots), posto de comando por menu, IA com visão, audição e desvio básico de obstáculos. Não há navegação avançada, sistema de equipamento por slots, som ou multiplayer. A arma tem montagem visual inicial sem ajuste preciso ao esqueleto. O layout do mapa é fixo, com variação na distribuição de árvores, valores do saque e comportamento das patrulhas. Não foi executado no Godot neste ambiente; importação, animações e gameplay precisam de teste no editor.
 
 ## Versao 0.2
@@ -46,3 +46,13 @@ Teste manual recomendado: inicie uma expedicao, verifique a roda do mouse, esgot
 
 ### Atualizar no Windows
 Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente o codigo publico da branch main, faz backup local do codigo anterior e preserva `assets/` e o save. O atualizador nao se sobrescreve durante a execucao. Para uma instalacao nova, use o ZIP completo fornecido nesta conversa; o GitHub nao inclui os modelos.
+
+
+## Versao 0.3
+- Mochila de oito slots, com valor individual; TAB abre/fecha, teclas 1 a 8 selecionam, G larga. O tempo e a IA continuam ativos enquanto o painel esta aberto.
+- Caixas de suprimentos contam para o contrato apenas se estiverem na mochila no momento da extracao. Largar e recolher a mesma caixa nao gera municao adicional.
+- Inimigos deixam pecas ou AK recuperado para venda; esses itens nao contam como caixas de contrato. A extracao converte saque em creditos e recursos acumulados.
+- AK inicial, SMG (180 creditos) e rifle de precisao (350 creditos) com capacidades, dano, alcance, cadencia e recargas diferentes. Selecione e desbloqueie no posto de comando.
+- Colete desbloqueavel por 160 creditos, absorve ate metade do dano enquanto houver durabilidade (60 por expedicao). O cinto medico carrega ate tres kits.
+- Desbloqueios e selecao de equipamento persistem no save anterior. Equipamentos desbloqueados nao sao perdidos ao morrer; saque da expedicao e perdido. Colete ainda nao possui modelo visual separado.
+- Teste manual: preencher mochila, largar/recolher caixa, conferir municao e contrato; eliminar inimigo e recolher saque; extrair, comprar arma/colete, reiniciar, conferir persistencia e recarregar cada arma. A montagem das armas e o gameplay precisam de teste no Godot.

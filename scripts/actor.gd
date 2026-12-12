@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 var visual: Node3D
+var gun: Node3D
 var animator: AnimationPlayer
 var health: int = 100
 var enemy: bool = false
@@ -30,13 +31,18 @@ func setup(is_enemy: bool) -> void:
 		for key in animator.get_animation_list():
 			if String(key).get_file() in ["Idle", "Run", "Run_Gun", "Walk", "Idle_Shoot", "Run_Shoot"]:
 				animator.get_animation(key).loop_mode = Animation.LOOP_LINEAR
-	# The weapon is mounted on the actor rather than modifying the imported skeleton.
-	var gun: Node3D = preload("res://assets/Guns/glTF/AK.gltf").instantiate()
+	set_weapon("AK")
+	play_anim("Idle")
+
+func set_weapon(model: String) -> void:
+	if is_instance_valid(gun):
+		visual.remove_child(gun)
+		gun.queue_free()
+	gun = load("res://assets/Guns/glTF/" + model + ".gltf").instantiate()
 	visual.add_child(gun)
 	gun.position = Vector3(-0.32, 1.17, 0.55)
 	gun.rotation.y = -PI / 2.0
 	gun.scale = Vector3.ONE * 0.72
-	play_anim("Idle")
 
 func find_animator(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
