@@ -27,8 +27,16 @@ const WEAPONS := [
 var inventory: Array[Dictionary] = []
 var bag := 0
 var weapon_index := 0
-var unlocked: Array[int] = [0]
-var armor_unlocked := false
+const DEPOT_LIMIT := 32
+var depot: Array[Dictionary] = []
+var weapon_stock: Array[int] = [0,0,0]
+var armor_condition := 0
+var depot_list: ItemList
+var depot_info: Label
+var sell_button: Button
+var sell_all_button: Button
+var recover_button: Button
+var repair_button: Button
 var armor_enabled := false
 var armor := 0
 var inventory_open := false
@@ -209,6 +217,17 @@ func weapon() -> Dictionary:
 	return WEAPONS[weapon_index]
 
 func start_raid() -> void:
+	if mode != "base":
+		return
+	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
+		weapon_index = 0
+	if weapon_index != 0:
+		weapon_stock[weapon_index] -= 1
+	armor = armor_condition if armor_enabled else 0
+	if armor_enabled:
+		armor_condition = 0
+	# Debit equipment before entry so closing the game cannot undo a loss.
+	save_game()
 	mode = "raid"
 	overlay.hide()
 	make_world()
@@ -221,7 +240,6 @@ func start_raid() -> void:
 	inventory_panel.hide()
 	selected_slot = 0
 	action_lock = 0.25
-	armor = 60 if armor_enabled and armor_unlocked else 0
 	bag = 0
 	medkits = 1
 	reload_time = 0
@@ -238,6 +256,9 @@ func start_raid() -> void:
 	player.set_weapon(str(weapon().model))
 	for pos in [Vector3(-25,0,8),Vector3(-12,0,-9),Vector3(12,0,13),Vector3(29,0,15),Vector3(12,0,-28),Vector3(25,0,-8),Vector3(-30,0,-25),Vector3(4,0,-34)]:
 		var hostile := spawn_actor(pos, true)
+		var enemy_weapon := rng.randi_range(0,2)
+		hostile.set_meta("weapon_index",enemy_weapon)
+		hostile.set_weapon(str(WEAPONS[enemy_weapon].model))
 		hostile.health = 70
 		hostile.cooldown = rng.randf_range(0.3,1.2)
 		enemies.append(hostile)
@@ -259,14 +280,16 @@ func spawn_loot(pos: Vector3, value: int, kind: String, saved: Dictionary = {}) 
 				data.name = "Kit medico"
 				data.model = "Health"
 			"Weapon":
-				data.name = "AK recuperado (venda)"
+				data.name = "AK recuperada"
+				data.weapon_index = 0
 				data.model = "CardboardBoxes_1"
 			"Salvage":
 				data.name = "Pecas de equipamento"
 				data.model = "CardboardBoxes_2"
 	var node: Node3D
 	if data.kind == "Weapon":
-		node = load("res://assets/Guns/glTF/AK.gltf").instantiate()
+		var recovered_index := clampi(int(data.get("weapon_index",0)),0,WEAPONS.size()-1)
+		node = load("res://assets/Guns/glTF/" + str(WEAPONS[recovered_index].model) + ".gltf").instantiate()
 		world.add_child(node)
 		node.position = pos + Vector3(0,0.15,0)
 	else:
@@ -460,7 +483,12 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 				victim.collision_layer = 0
 				victim.collision_mask = 0
 				victim.play_anim("Death")
-				spawn_loot(victim.position, rng.randi_range(35,60), "Weapon" if rng.randf() < 0.35 else "Salvage")
+				if rng.randf() < 0.35:
+					var idx := int(victim.get_meta("weapon_index",0))
+					var price := maxi(45,int(WEAPONS[idx].price * 0.4))
+					spawn_loot(victim.position,price,"Weapon",{"kind":"Weapon","value":price,"name":str(WEAPONS[idx].name)+" recuperada","model":"CardboardBoxes_1","weapon_index":idx})
+				else:
+					spawn_loot(victim.position,rng.randi_range(35,60),"Salvage")
 	var length := start.distance_to(end)
 	if length > 0.05:
 		var tracer := box_mesh(world,(start+end)*0.5,Vector3(0.045,0.045,length),Color("ffd26f"))
@@ -495,8 +523,9 @@ func update_enemy(hostile: Actor, delta: float) -> void:
 	if visible and distance < 10:
 		direction = Vector3.ZERO
 		if hostile.cooldown <= 0:
-			hostile.cooldown = rng.randf_range(0.85,1.5)
-			shoot(hostile,player.position+Vector3(rng.randf_range(-0.8,0.8),0,rng.randf_range(-0.8,0.8)),9,20.0)
+			var idx := int(hostile.get_meta("weapon_index",0))
+			hostile.cooldown = rng.randf_range(0.85,1.5) * [1.0,0.75,1.6][idx]
+			shoot(hostile,player.position+Vector3(rng.randf_range(-0.8,0.8),0,rng.randf_range(-0.8,0.8)),[9,6,16][idx],20.0)
 	elif hostile.position.distance_to(target) < 0.6:
 		direction = Vector3.ZERO
 	if direction.length_squared() > 0.01:
@@ -569,10 +598,26 @@ func finish(success: bool, message: String) -> void:
 		wins += 1
 		stash += bag
 		var bonus := 75 if contract_crates >= CONTRACT_TARGET else 0
-		bank += bag + bonus
-		result = "%s\nRecursos preservados: %d | Creditos: %d\nContrato: +%d | Inimigos abatidos: %d" % [message,bag,bag+bonus,bonus,kills]
+		var overflow := 0
+		var stored := 0
+		for item in inventory:
+			if depot.size() < DEPOT_LIMIT:
+				depot.append(item.duplicate(true))
+				stored += 1
+			else:
+				overflow += int(item.value)
+		bank += bonus + overflow
+		if weapon_index != 0:
+			weapon_stock[weapon_index] += 1
+		if armor_enabled:
+			armor_condition = maxi(0,armor)
+		result = "%s\nItens guardados: %d | Venda excedente: %d cr\nContrato: +%d | Abates: %d" % [message,stored,overflow,bonus,kills]
 	else:
-		result = "%s\nRecursos perdidos: %d | Inimigos abatidos: %d" % [message,bag,kills]
+		result = "%s\nSaque perdido: %d cr | Abates: %d\nEquipamento levado foi perdido (AK inicial gratuita)." % [message,bag,kills]
+	if armor_condition <= 0:
+		armor_enabled = false
+	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
+		weapon_index = 0
 	inventory.clear()
 	bag = 0
 	save_game()
@@ -582,26 +627,36 @@ func load_save() -> void:
 	if not FileAccess.file_exists(SAVE):
 		return
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if data is Dictionary:
-		bank = int(data.get("bank",150))
-		stash = int(data.get("stash",0))
-		raids = int(data.get("raids",0))
-		wins = int(data.get("wins",0))
-		upgrade = clampi(int(data.get("upgrade",0)),0,4)
+	if not data is Dictionary:
+		return
+	bank = maxi(0,int(data.get("bank",150)))
+	stash = int(data.get("stash",0))
+	raids = int(data.get("raids",0))
+	wins = int(data.get("wins",0))
+	upgrade = clampi(int(data.get("upgrade",0)),0,4)
+	if data.has("weapon_stock"):
+		var saved_stock: Array = data.get("weapon_stock",[])
+		for idx in range(1,mini(saved_stock.size(),WEAPONS.size())):
+			weapon_stock[idx] = maxi(0,int(saved_stock[idx]))
+	else:
+		# Migrate each purchased weapon from v0.3 into a physical copy.
 		for idx in data.get("unlocked",[0]):
 			var n := int(idx)
-			if n >= 0 and n < WEAPONS.size() and n not in unlocked:
-				unlocked.append(n)
-		weapon_index = int(data.get("weapon_index",0))
-		if weapon_index not in unlocked:
-			weapon_index = 0
-		armor_unlocked = bool(data.get("armor_unlocked",false))
-		armor_enabled = armor_unlocked and bool(data.get("armor_enabled",false))
+			if n > 0 and n < WEAPONS.size():
+				weapon_stock[n] = 1
+	armor_condition = clampi(int(data.get("armor_condition",60 if data.get("armor_unlocked",false) else 0)),0,60)
+	armor_enabled = armor_condition > 0 and bool(data.get("armor_enabled",false))
+	weapon_index = clampi(int(data.get("weapon_index",0)),0,WEAPONS.size()-1)
+	if weapon_index > 0 and weapon_stock[weapon_index] <= 0:
+		weapon_index = 0
+	for item in data.get("depot",[]):
+		if item is Dictionary and item.has("name") and item.has("value") and item.has("kind") and depot.size() < DEPOT_LIMIT:
+			depot.append(item)
 
 func save_game() -> void:
 	var file := FileAccess.open(SAVE,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade,"unlocked":unlocked,"weapon_index":weapon_index,"armor_unlocked":armor_unlocked,"armor_enabled":armor_enabled}))
+		file.store_string(JSON.stringify({"version":4,"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade,"weapon_stock":weapon_stock,"weapon_index":weapon_index,"armor_condition":armor_condition,"armor_enabled":armor_enabled,"depot":depot}))
 
 func buy_upgrade() -> void:
 	var cost := 100 + upgrade*80
@@ -612,44 +667,110 @@ func buy_upgrade() -> void:
 		show_base()
 
 func choose_weapon(index: int) -> void:
-	if index in unlocked:
+	if index == 0 or weapon_stock[index] > 0:
 		weapon_index = index
 		save_game()
 	refresh_loadout()
 
 func buy_weapon() -> void:
 	var idx := weapon_choice.selected
-	if idx < 0 or idx in unlocked:
+	if mode != "base" or idx <= 0:
 		return
 	var cost := int(WEAPONS[idx].price)
 	if bank >= cost:
 		bank -= cost
-		unlocked.append(idx)
+		weapon_stock[idx] += 1
 		weapon_index = idx
 		save_game()
 		show_base()
 
 func toggle_armor() -> void:
-	if not armor_unlocked:
+	if armor_condition <= 0:
 		if bank < 160:
 			return
 		bank -= 160
-		armor_unlocked = true
+		armor_condition = 60
 		armor_enabled = true
 	else:
 		armor_enabled = not armor_enabled
 	save_game()
 	show_base()
 
+func repair_armor() -> void:
+	var cost := (60-armor_condition)*2
+	if mode == "base" and armor_condition > 0 and cost > 0 and bank >= cost:
+		bank -= cost
+		armor_condition = 60
+		save_game()
+		show_base()
+
 func refresh_loadout() -> void:
 	var idx := weapon_choice.selected
 	if idx < 0:
 		return
 	var data: Dictionary = WEAPONS[idx]
-	weapon_button.disabled = idx in unlocked or bank < int(data.price)
-	weapon_button.text = "Equipada: " + str(data.name) if idx in unlocked else "Desbloquear %s (%d cr)" % [data.name,data.price]
-	armor_button.text = ("Colete equipado - remover" if armor_enabled else "Equipar colete") if armor_unlocked else "Desbloquear colete (160 cr)"
-	armor_button.disabled = not armor_unlocked and bank < 160
+	weapon_button.disabled = idx == 0 or bank < int(data.price)
+	weapon_button.text = "AK de emergencia (gratuita)" if idx == 0 else "Comprar %s (%d cr) | Estoque: %d" % [data.name,data.price,weapon_stock[idx]]
+	armor_button.text = ("%s colete (%d/60)" % ["Remover" if armor_enabled else "Equipar",armor_condition]) if armor_condition > 0 else "Comprar colete (160 cr)"
+	armor_button.disabled = armor_condition <= 0 and bank < 160
+	var repair_cost := (60-armor_condition)*2
+	repair_button.text = "Reparar colete (%d cr)" % repair_cost
+	repair_button.disabled = armor_condition <= 0 or armor_condition >= 60 or bank < repair_cost
+	start_button.text = "INICIAR EXPEDICAO | " + str(weapon().name)
+
+func selected_depot_index() -> int:
+	var selection := depot_list.get_selected_items()
+	return selection[0] if not selection.is_empty() else -1
+
+func refresh_depot() -> void:
+	depot_list.clear()
+	var total := 0
+	for item in depot:
+		total += int(item.value)
+		depot_list.add_item("%s | %d cr" % [item.name,item.value])
+	depot_info.text = "%d/%d slots | Valor: %d cr" % [depot.size(),DEPOT_LIMIT,total]
+	sell_all_button.disabled = depot.is_empty()
+	refresh_depot_actions()
+
+func refresh_depot_actions() -> void:
+	var idx := selected_depot_index()
+	var valid := idx >= 0 and idx < depot.size()
+	sell_button.disabled = not valid
+	recover_button.disabled = true
+	if valid and depot[idx].kind == "Weapon":
+		var recovered := int(depot[idx].get("weapon_index",0))
+		recover_button.disabled = recovered <= 0 or recovered >= WEAPONS.size()
+
+func sell_depot(all_items: bool) -> void:
+	if mode != "base":
+		return
+	if all_items:
+		for item in depot:
+			bank += int(item.value)
+		depot.clear()
+	else:
+		var idx := selected_depot_index()
+		if idx < 0 or idx >= depot.size():
+			return
+		bank += int(depot[idx].value)
+		depot.remove_at(idx)
+	save_game()
+	show_base()
+
+func recover_weapon() -> void:
+	if mode != "base":
+		return
+	var idx := selected_depot_index()
+	if idx < 0 or idx >= depot.size() or depot[idx].kind != "Weapon":
+		return
+	var recovered := int(depot[idx].get("weapon_index",0))
+	if recovered <= 0 or recovered >= WEAPONS.size():
+		return
+	weapon_stock[recovered] += 1
+	weapon_index = recovered
+	depot.remove_at(idx)
+	save_game()
+	show_base()
 
 func show_base() -> void:
 	mode = "base"
@@ -668,11 +789,14 @@ func show_base() -> void:
 	contract_label.hide()
 	map_display.hide()
 	stamina_bar.hide()
-	base_info.text = "%s\n\nCreditos: %d   |   Recursos guardados: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
+	base_info.text = "%s\n\nCreditos: %d   |   Valor extraido historico: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
 	buy_button.text = "Melhorar arma — %d creditos" % (100+upgrade*80) if upgrade < 4 else "Arma no nivel maximo"
 	buy_button.disabled = bank < 100+upgrade*80 or upgrade >= 4
+	for idx in range(WEAPONS.size()):
+		weapon_choice.set_item_text(idx,"%s | %s" % [WEAPONS[idx].name,"gratuita" if idx == 0 else str(weapon_stock[idx])+" em estoque"])
 	weapon_choice.select(weapon_index)
 	refresh_loadout()
+	refresh_depot()
 
 func update_hud() -> void:
 	hud.show()
@@ -792,7 +916,7 @@ func make_ui() -> void:
 	root.move_child(background,0)
 	overlay.visibility_changed.connect(func(): background.visible = overlay.visible)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(600,400)
+	panel.custom_minimum_size = Vector2(1000,400)
 	overlay.add_child(panel)
 	var margin := MarginContainer.new()
 	for side in ["left","right","top","bottom"]:
@@ -800,7 +924,11 @@ func make_ui() -> void:
 	panel.add_child(margin)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",12)
-	margin.add_child(column)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation",24)
+	margin.add_child(columns)
+	column.custom_minimum_size.x = 475
+	columns.add_child(column)
 	base_title = Label.new()
 	base_title.text = "EXTRACTION ZONE"
 	base_title.add_theme_font_size_override("font_size",38)
@@ -812,7 +940,8 @@ func make_ui() -> void:
 	column.add_child(sub)
 	base_info = Label.new()
 	base_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	base_info.add_theme_font_size_override("font_size",20)
+	base_info.add_theme_font_size_override("font_size",18)
+	base_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(base_info)
 	start_button = Button.new()
 	start_button.text = "INICIAR EXPEDICAO"
@@ -834,6 +963,40 @@ func make_ui() -> void:
 	armor_button = Button.new()
 	column.add_child(armor_button)
 	armor_button.pressed.connect(toggle_armor)
+	repair_button = Button.new()
+	column.add_child(repair_button)
+	repair_button.pressed.connect(repair_armor)
+	var right := VBoxContainer.new()
+	right.custom_minimum_size.x = 405
+	right.add_theme_constant_override("separation",10)
+	columns.add_child(right)
+	var depot_title := Label.new()
+	depot_title.text = "DEPOSITO / COMERCIANTE"
+	depot_title.add_theme_font_size_override("font_size",24)
+	right.add_child(depot_title)
+	depot_info = Label.new()
+	right.add_child(depot_info)
+	depot_list = ItemList.new()
+	depot_list.custom_minimum_size = Vector2(405,260)
+	depot_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(depot_list)
+	depot_list.item_selected.connect(func(_idx): refresh_depot_actions())
+	sell_button = Button.new()
+	sell_button.text = "Vender selecionado"
+	right.add_child(sell_button)
+	sell_button.pressed.connect(func(): sell_depot(false))
+	recover_button = Button.new()
+	recover_button.text = "Incorporar arma ao estoque"
+	right.add_child(recover_button)
+	recover_button.pressed.connect(recover_weapon)
+	sell_all_button = Button.new()
+	sell_all_button.text = "Vender tudo"
+	right.add_child(sell_all_button)
+	sell_all_button.pressed.connect(func(): sell_depot(true))
+	var note := Label.new()
+	note.text = "Excedente do deposito e vendido na extracao."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(note)
 	var exit := Button.new()
 	exit.text = "Sair"
 	column.add_child(exit)

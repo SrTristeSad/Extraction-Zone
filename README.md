@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.3
+# Extraction Zone — prototipo 0.4
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -20,7 +20,7 @@ Todos os modelos necessários já estão na pasta `assets/`, extraídos do Toon 
 - Esc: abandonar expedição (perde saque)
 
 ## Ciclo
-Inicie uma expedição no posto de comando, recolha suprimentos nas caixas e procure uma das duas áreas verdes ao norte. Permaneça nela cinco segundos. A extração preserva recursos e gera créditos para aprimorar o dano da arma. Morrer ou abandonar perde os recursos dessa expedição, mas não o progresso salvo. O equipamento desbloqueado e selecionado é reabastecido gratuitamente em cada partida; o saque carregado é perdido na derrota.
+Inicie uma expedição no posto de comando, recolha suprimentos nas caixas e procure uma das duas áreas verdes ao norte. Permaneça nela cinco segundos. A extração preserva recursos e gera créditos para aprimorar o dano da arma. Morrer ou abandonar perde os recursos dessa expedição, mas não o progresso salvo. Desde a v0.4, armas avançadas e colete são arriscados na expedição; a AK inicial permanece gratuita. O saque extraído entra no depósito para venda ou recuperação de armas.
 
 ## Estrutura
 - `scripts/main.gd`: mapa, UI, expedições, IA, saque, combate e persistência.
@@ -56,3 +56,11 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Colete desbloqueavel por 160 creditos, absorve ate metade do dano enquanto houver durabilidade (60 por expedicao). O cinto medico carrega ate tres kits.
 - Desbloqueios e selecao de equipamento persistem no save anterior. Equipamentos desbloqueados nao sao perdidos ao morrer; saque da expedicao e perdido. Colete ainda nao possui modelo visual separado.
 - Teste manual: preencher mochila, largar/recolher caixa, conferir municao e contrato; eliminar inimigo e recolher saque; extrair, comprar arma/colete, reiniciar, conferir persistencia e recarregar cada arma. A montagem das armas e o gameplay precisam de teste no Godot.
+
+## Versao 0.4
+- Deposito persistente de 32 slots. Saque extraido nao vira dinheiro automaticamente, exceto excedente por falta de espaco. Venda individual ou total no comerciante.
+- Armas avancadas compradas ou recuperadas entram no estoque por unidade. A unidade levada e debitada no inicio da expedicao e devolvida apenas na extracao. AK gratuita evita bloqueio por falta de creditos.
+- Inimigos usam AK, SMG ou rifle de precisao; armas recuperadas correspondem ao modelo usado. SMG e rifle recuperados podem ser incorporados ao estoque ou vendidos. AK recuperada pode ser vendida.
+- Colete conserva durabilidade na extracao; e perdido na morte ou abandono quando equipado. Reparo custa 2 creditos por ponto. Arma de emergencia, municao e kit inicial continuam gratuitos; melhorias globais de dano persistem.
+- Migracao de saves v0.3: cada arma avancada desbloqueada vira uma unidade; colete desbloqueado vira um colete de 60 pontos. Creditos e historico preservados.
+- Teste manual: extrair itens, reiniciar, vender um item, recuperar arma, morrer equipado, conferir estoque e iniciar com AK; testar colete, dano, extracao e reparo; conferir save antigo e fechamento durante raid. Ainda nao executado no Godot.
