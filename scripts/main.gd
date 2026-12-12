@@ -6,6 +6,7 @@ const RaidLayout = preload("res://scripts/raid_layout.gd")
 const EnemyAI = preload("res://scripts/enemy_ai.gd")
 const Medical = preload("res://scripts/medical.gd")
 const Workshop = preload("res://scripts/workshop.gd")
+const AssetCheck = preload("res://scripts/asset_check.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
@@ -242,8 +243,28 @@ func weapon() -> Dictionary:
 		return raid_weapon
 	return workshop.configure(WEAPONS[weapon_index],workshop.selected)
 
+func show_asset_errors(errors: PackedStringArray) -> void:
+	for message in errors:
+		push_warning(message)
+	var lines := PackedStringArray()
+	for i in range(mini(errors.size(),5)):
+		lines.append(errors[i].replace("res://",""))
+	if errors.size() > 5:
+		lines.append("... e mais %d arquivos (consulte a saida do Godot)." % (errors.size()-5))
+	var dialog := AcceptDialog.new()
+	dialog.title = "Modelos 3D ausentes ou nao importados"
+	dialog.dialog_text = "A expedicao nao foi iniciada. Nenhum equipamento foi consumido.\nExtraia a pasta assets ao lado de project.godot e aguarde a importacao no editor.\n\n" + "\n".join(lines)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(720,320))
+
 func start_raid() -> void:
 	if mode != "base":
+		return
+	var errors := AssetCheck.problems()
+	if not errors.is_empty():
+		show_asset_errors(errors)
 		return
 	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
 		weapon_index = 0

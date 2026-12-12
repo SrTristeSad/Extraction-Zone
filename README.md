@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.8
+# Extraction Zone — prototipo 0.8.1
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -90,3 +90,9 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Modulos comprados ou recuperados no deposito ficam em estoque separado. O modulo equipado e debitado ao iniciar a raid e devolvido apenas na extracao; derrota ou encerramento do jogo durante a raid perde a unidade. A opcao Padrao e gratuita. Um modulo de saque adicional por mapa reutiliza o modelo de caixa de papelao existente; pode ser vendido ou incorporado na oficina.
 - Save v5 com migracao automatica dos campos anteriores; modulos comecam vazios para saves antigos. O nivel global de dano anterior permanece. 
 - Teste unitario: `godot --headless --path . --script scripts/tests/workshop_test.gd`. Teste manual: comprar e equipar, conferir atributos, extrair e morrer com modulo, recuperar item do deposito, reiniciar e conferir save. Testes do motor ainda pendentes.
+
+## Correcao 0.8.1 — modelos ausentes
+- A branch publica contem somente codigo. Se o projeto foi baixado do GitHub sem os assets, o erro de Structure_1.gltf (ou outro modelo) ocorre na tentativa de iniciar uma raid.
+- Extraia o pacote de reparo de assets fornecido na conversa na pasta que contem project.godot. Deve existir assets/Environment/glTF/Structure_1.gltf, alem de assets/Characters/glTF e assets/Guns/glTF. Nao coloque a pasta assets dentro de outra pasta assets. Abra o projeto no editor Godot 4 e aguarde a importacao.
+- A verificacao previa lista os 24 modelos utilizados pelo jogo e impede iniciar a raid se algum arquivo estiver ausente ou nao importado. Mostra um dialogo com diagnostico antes de debitar armas, colete ou modulos. Nao altera saves existentes nem substitui modelos por caixas.
+- Os modelos continuam fora do repositorio publico. Teste no Godot pendente neste ambiente.
