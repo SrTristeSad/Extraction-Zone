@@ -2,6 +2,7 @@ extends Control
 ## Compact schematic: north is negative Z. No omniscient enemy tracking.
 var player_position := Vector3.ZERO
 var exits: Array = []
+var events: Array = []
 const MAP_HALF := 47.0
 var layout: Dictionary = {}
 
@@ -12,9 +13,10 @@ func configure(plan: Dictionary) -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func refresh(pos: Vector3, points: Array) -> void:
+func refresh(pos: Vector3, points: Array, markers: Array = []) -> void:
 	player_position = pos
 	exits = points
+	events = markers
 	queue_redraw()
 
 func map_point(pos: Vector3) -> Vector2:
@@ -48,6 +50,9 @@ func _draw() -> void:
 	for point in exits:
 		draw_circle(map_point(point),7,Color("52d98c"))
 		draw_circle(map_point(point),3,Color("143c2d"))
+	for point in events:
+		var center := map_point(point)
+		draw_colored_polygon(PackedVector2Array([center+Vector2(0,-6),center+Vector2(6,0),center+Vector2(0,6),center+Vector2(-6,0)]),Color("ffd061"))
 	draw_circle(map_point(player_position),5,Color.WHITE)
 	draw_circle(map_point(player_position),2,Color("267de3"))
 	draw_string(ThemeDB.fallback_font, Vector2(size.x*0.5-5,15), "N", HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)

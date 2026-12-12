@@ -7,6 +7,7 @@ const EnemyAI = preload("res://scripts/enemy_ai.gd")
 const Medical = preload("res://scripts/medical.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const AssetCheck = preload("res://scripts/asset_check.gd")
+const RaidDirector = preload("res://scripts/raid_director.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
@@ -90,7 +91,10 @@ var sprint := false
 var extraction_point := Vector3(34, 0, -34)
 const WEST_EXIT := Vector3(-34, 0, -34)
 const RAID_LIMIT := 600.0
-const CONTRACT_TARGET := 3
+var director := RaidDirector.new()
+var event_label: Label
+var event_status := ""
+var cache_marker: Node3D
 var exit_active := Vector3.ZERO
 var contract_crates := 0
 var kills := 0
@@ -300,6 +304,9 @@ func start_raid() -> void:
 	extraction = 0
 	raid_time = 0
 	contract_crates = 0
+	director.reset(rng)
+	event_status = "Nenhum evento registrado."
+	cache_marker = null
 	kills = 0
 	faction_kills = 0
 	stamina = 100.0
@@ -309,10 +316,6 @@ func start_raid() -> void:
 	player = spawn_actor(raid_layout.spawn, false)
 	player.set_weapon(str(weapon().model))
 	for pos in raid_layout.enemies:
-		var hostile := spawn_actor(pos, true)
-		var enemy_weapon := rng.randi_range(0,2)
-		hostile.set_meta("weapon_index",enemy_weapon)
-		hostile.set_weapon(str(WEAPONS[enemy_weapon].model))
 		var sector_index := 0
 		var best_distance := INF
 		for i in range(raid_layout.sectors.size()):
@@ -320,12 +323,7 @@ func start_raid() -> void:
 			if distance < best_distance:
 				best_distance = distance
 				sector_index = i
-		hostile.faction = 1 + sector_index % 2
-		hostile.ai_scan = rng.randf_range(0.0,0.25)
-		hostile.set_faction_marker()
-		hostile.health = 70
-		hostile.cooldown = rng.randf_range(0.3,1.2)
-		enemies.append(hostile)
+		add_hostile(pos,1+sector_index%2)
 	for crate in raid_layout.crates:
 		var crate_value := int(crate.value)
 		var contents := str(CRATE_CONTENTS[rng.randi_range(0,CRATE_CONTENTS.size()-1)])
@@ -339,7 +337,76 @@ func start_raid() -> void:
 	for i in range(raid_layout.health.size()):
 		spawn_loot(raid_layout.health[i],0,medical_kinds[i % medical_kinds.size()])
 	update_camera(1.0)
-	announce(str(raid_layout.name) + " | Guardas azuis e saqueadores laranja sao hostis.")
+	announce(str(raid_layout.name)+" | Contrato: "+str(director.goal().name))
+
+func add_hostile(pos: Vector3, faction: int) -> void:
+	var hostile := spawn_actor(pos,true)
+	var idx := rng.randi_range(0,WEAPONS.size()-1)
+	hostile.set_meta("weapon_index",idx)
+	hostile.set_weapon(str(WEAPONS[idx].model))
+	hostile.faction = faction
+	hostile.ai_scan = rng.randf_range(0.0,0.25)
+	hostile.set_faction_marker()
+	hostile.health = 70
+	hostile.cooldown = rng.randf_range(0.3,1.2)
+	enemies.append(hostile)
+
+func event_position_clear(point: Vector3) -> bool:
+	if point.distance_to(player.position) < 14.0:
+		return false
+	if point.distance_to(extraction_point) < 9.0 or point.distance_to(WEST_EXIT) < 9.0:
+		return false
+	for hostile in enemies:
+		if is_instance_valid(hostile) and not hostile.dead and point.distance_to(hostile.position) < 3.0:
+			return false
+	for entry in loot:
+		if is_instance_valid(entry.node) and point.distance_to(entry.node.position) < 2.0:
+			return false
+	# Ensure a small clear area against actual scenery collisions.
+	var space := world.get_world_3d().direct_space_state
+	var shape := SphereShape3D.new()
+	shape.radius = 0.8
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis.IDENTITY,point+Vector3.UP*1.0)
+	query.collision_mask = 3
+	return space.intersect_shape(query,1).is_empty()
+
+func update_raid_events() -> void:
+	var kind := director.due(raid_time)
+	if kind.is_empty() or raid_time > RAID_LIMIT-60.0:
+		return
+	var road_x := float(raid_layout.road_x)
+	var road_z := float(raid_layout.road_z)
+	var points: Array[Vector3] = []
+	for offset in [-30.0,-20.0,20.0,30.0]:
+		points.append(Vector3(road_x,0,float(offset)))
+		points.append(Vector3(float(offset),0,road_z))
+	# Rotate candidate order using the raid RNG, without mutating the layout.
+	var start := rng.randi_range(0,points.size()-1)
+	for i in range(points.size()):
+		var point := points[(start+i)%points.size()]
+		if not event_position_clear(point):
+			continue
+		if kind == "cache":
+			var data := {"kind":"Rare","value":125,"name":"Carga rara","model":"CardboardBoxes_1"}
+			spawn_loot(point,125,"Rare",data)
+			cache_marker = loot.back().node
+			event_status = "Carga rara localizada (125 cr). Veja o minimapa."
+			announce(event_status)
+		else:
+			var offset := Vector3(0,0,2.8) if absf(point.x-road_x)<0.1 else Vector3(2.8,0,0)
+			var second := point+offset
+			if not event_position_clear(second):
+				continue
+			var faction := rng.randi_range(1,2)
+			add_hostile(point,faction)
+			add_hostile(second,faction)
+			event_status = "Reforcos: "+("guardas" if faction == 1 else "saqueadores")+" (+2)."
+			announce(event_status)
+		director.resolve(raid_time,true)
+		return
+	director.resolve(raid_time,false)
 
 func spawn_loot(pos: Vector3, value: int, kind: String, saved: Dictionary = {}) -> void:
 	var data := saved.duplicate()
@@ -503,6 +570,7 @@ func _physics_process(delta: float) -> void:
 			if player.health <= 0:
 				finish(false,"Voce morreu na zona hostil.")
 				return
+	update_raid_events()
 	var nearest := nearest_exit()
 	if player.position.distance_to(nearest) < 3.5:
 		if exit_active != nearest:
@@ -677,6 +745,9 @@ func collect_nearby() -> void:
 			item.opened = true
 		reserve += extra
 		announce("%s | +%d creditos | +%d municao" % [item.name,item.value,extra])
+	if entry.node == cache_marker:
+		cache_marker = null
+		event_status = "Carga rara recolhida."
 	entry.node.queue_free()
 	loot.remove_at(best)
 	refresh_inventory()
@@ -690,7 +761,7 @@ func finish(success: bool, message: String) -> void:
 	if success:
 		wins += 1
 		stash += bag
-		var bonus := 75 if contract_crates >= CONTRACT_TARGET else 0
+		var bonus := director.reward(contract_crates,bag,kills,true)
 		var overflow := 0
 		var stored := 0
 		for item in inventory:
@@ -717,6 +788,7 @@ func finish(success: bool, message: String) -> void:
 		armor_enabled = false
 	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
 		weapon_index = 0
+	result += "\nContrato: %s | %d/%d %s" % [director.goal().name,director.progress(contract_crates,bag,kills),director.goal().target,director.goal().unit]
 	result = "%s | Zona %s\n%s\nBaixas entre faccoes: %d | Vida final: %d" % [str(raid_layout.name),str(raid_layout.seed),result,faction_kills,maxi(0,player.health)]
 	inventory.clear()
 	bag = 0
@@ -934,6 +1006,7 @@ func show_base() -> void:
 	contract_label.hide()
 	zone_label.hide()
 	medical_label.hide()
+	event_label.hide()
 	map_display.hide()
 	stamina_bar.hide()
 	base_info.text = "%s\n\nCreditos: %d   |   Valor extraido historico: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
@@ -959,7 +1032,8 @@ func update_hud() -> void:
 	bag_label.text = "MOCHILA %d/%d (%d cr) | EXTRACAO %dm %s" % [inventory.size(),BAG_SLOTS,bag,int(dir.length()),compass]
 	var remaining := maxi(0,ceili(RAID_LIMIT-raid_time))
 	contract_label.show()
-	contract_label.text = "EVACUACAO %02d:%02d | CONTRATO %d/%d | ABATES %d" % [int(remaining/60.0),remaining%60,mini(contract_crates,CONTRACT_TARGET),CONTRACT_TARGET,kills]
+	var goal: Dictionary = director.goal()
+	contract_label.text = "EVACUACAO %02d:%02d | %s %d/%d %s | ABATES %d" % [int(remaining/60.0),remaining%60,goal.name,mini(director.progress(contract_crates,bag,kills),int(goal.target)),goal.target,goal.unit,kills]
 	contract_label.modulate = Color("ff8a75") if remaining < 60 else Color.WHITE
 	stamina_bar.show()
 	stamina_bar.value = stamina
@@ -972,7 +1046,12 @@ func update_hud() -> void:
 	medical_label.text = medical_status
 	medical_label.modulate = Color("ff9c85") if medical.bleeding > 0 or medical.injury else Color.WHITE
 	map_display.show()
-	map_display.refresh(player.position, [extraction_point, WEST_EXIT])
+	event_label.show()
+	event_label.text = event_status
+	var cache: Array = []
+	if is_instance_valid(cache_marker) and not cache_marker.is_queued_for_deletion():
+		cache.append(cache_marker.position)
+	map_display.refresh(player.position,[extraction_point,WEST_EXIT],cache)
 	var nearby := nearest_loot()
 	var idle_hint := "WASD | Mouse | R recarga | E coletar | H kit | B bandagem | J tala | TAB mochila"
 	if nearby >= 0:
@@ -1035,6 +1114,14 @@ func make_ui() -> void:
 	medical_label.add_theme_constant_override("outline_size",5)
 	medical_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(medical_label)
+	event_label = Label.new()
+	event_label.position = Vector2(25,200)
+	event_label.add_theme_font_size_override("font_size",16)
+	event_label.add_theme_color_override("font_outline_color",Color.BLACK)
+	event_label.add_theme_constant_override("outline_size",5)
+	event_label.modulate = Color("ffe0a0")
+	event_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(event_label)
 	map_display = RaidMap.new()
 	root.add_child(map_display)
 	map_display.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
