@@ -2,10 +2,13 @@ extends Node3D
 
 const Actor = preload("res://scripts/actor.gd")
 const RaidMap = preload("res://scripts/raid_map.gd")
+const RaidLayout = preload("res://scripts/raid_layout.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
 var world: Node3D
+var raid_layout: Dictionary = {}
+var zone_label: Label
 var player: Actor
 var camera: Camera3D
 var enemies: Array = []
@@ -153,31 +156,35 @@ func make_world() -> void:
 	sun.shadow_enabled = true
 	world.add_child(sun)
 	solid_box(Vector3(0,-0.2,0), Vector3(94,0.4,94), Color("777c62"))
-	box_mesh(world, Vector3(0,0.015,0), Vector3(11,0.025,88), Color("555c60"))
-	box_mesh(world, Vector3(0,0.02,0), Vector3(88,0.025,9), Color("555c60"))
+	var road_x := float(raid_layout.road_x)
+	var road_z := float(raid_layout.road_z)
+	box_mesh(world, Vector3(road_x,0.015,0), Vector3(11,0.025,88), Color("555c60"))
+	box_mesh(world, Vector3(0,0.02,road_z), Vector3(88,0.025,9), Color("555c60"))
 	for i in range(-8,9):
-		box_mesh(world, Vector3(0,0.04,i*5), Vector3(0.16,0.02,2.4), Color("c4bda3"))
+		if absf(float(i)*5.0-road_z) > 5.0:
+			box_mesh(world, Vector3(road_x,0.04,i*5), Vector3(0.16,0.02,2.4), Color("c4bda3"))
+		if absf(float(i)*5.0-road_x) > 6.0:
+			box_mesh(world, Vector3(i*5,0.04,road_z), Vector3(2.4,0.02,0.16), Color("c4bda3"))
 	for x in [-45,45]:
 		solid_box(Vector3(x,0.65,0), Vector3(1,1.3,92), Color("59605c"))
 	for z in [-45,45]:
 		solid_box(Vector3(0,0.65,z), Vector3(90,1.3,1), Color("59605c"))
-	# Four distinct compounds around the central road. The spawn and extraction corners stay clear.
-	for sx in [-1,1]:
-		for sz in [-1,1]:
-			var cx: float = sx * 20.0
-			var cz: float = sz * 19.0
-			box_mesh(world, Vector3(cx,0.035,cz), Vector3(24,0.05,23), Color("969689"))
-			prop("Structure_1", Vector3(cx,0,cz-7), 0.0, Vector3(8,3.4,4))
-			prop("Container_Long", Vector3(cx-7,0,cz+4), PI/2, Vector3(4.4,2.2,2.1))
-			prop("Container_Small", Vector3(cx+6,0,cz+3), 0.0, Vector3(2.4,2,2.1))
-			prop("SackTrench", Vector3(cx+2,0,cz+8), 0.0, Vector3(3.5,0.8,1.2))
-			prop("Debris_BrokenCar", Vector3(cx-1,0,cz+3), 0.4, Vector3(3,1.2,1.5))
-			prop("ExplodingBarrel", Vector3(cx+5,0,cz-1))
-			prop("Pallet", Vector3(cx-4,0,cz-1))
-	for i in range(20):
-		var p := Vector3(rng.randf_range(-40,40),0,rng.randf_range(-40,40))
-		if abs(p.x) > 31 and p.distance_to(Vector3(-34,0,34)) > 7 and p.distance_to(extraction_point) > 7 and p.distance_to(WEST_EXIT) > 7:
-			prop("Tree_" + str(rng.randi_range(1,4)), p, rng.randf_range(0,TAU), Vector3(0.8,3,0.8))
+	for sector in raid_layout.sectors:
+		var center: Vector3 = sector.center
+		box_mesh(world, center+Vector3(0,0.035,0), Vector3(24,0.05,24), Color(str(sector.color)))
+		var sign := Label3D.new()
+		sign.text = str(sector.name)
+		sign.font_size = 60
+		sign.pixel_size = 0.013
+		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sign.modulate = Color("e3e6d5")
+		world.add_child(sign)
+		sign.position = center + Vector3(0,3.4,0)
+	for entry in raid_layout.props:
+		prop(str(entry.asset),entry.position,float(entry.angle),entry.size)
+	for entry in raid_layout.trees:
+		prop(str(entry.asset),entry.position,float(entry.angle),Vector3(0.8,3,0.8))
+	map_display.configure(raid_layout)
 	mark_exit(extraction_point, "NASCENTE")
 	mark_exit(WEST_EXIT, "POENTE")
 	camera = Camera3D.new()
@@ -230,6 +237,7 @@ func start_raid() -> void:
 	save_game()
 	mode = "raid"
 	overlay.hide()
+	raid_layout = RaidLayout.build(rng.randi())
 	make_world()
 	enemies.clear()
 	loot.clear()
@@ -252,9 +260,9 @@ func start_raid() -> void:
 	exhausted = false
 	exit_active = Vector3.ZERO
 	previous.clear()
-	player = spawn_actor(Vector3(-34,0,34), false)
+	player = spawn_actor(raid_layout.spawn, false)
 	player.set_weapon(str(weapon().model))
-	for pos in [Vector3(-25,0,8),Vector3(-12,0,-9),Vector3(12,0,13),Vector3(29,0,15),Vector3(12,0,-28),Vector3(25,0,-8),Vector3(-30,0,-25),Vector3(4,0,-34)]:
+	for pos in raid_layout.enemies:
 		var hostile := spawn_actor(pos, true)
 		var enemy_weapon := rng.randi_range(0,2)
 		hostile.set_meta("weapon_index",enemy_weapon)
@@ -262,14 +270,12 @@ func start_raid() -> void:
 		hostile.health = 70
 		hostile.cooldown = rng.randf_range(0.3,1.2)
 		enemies.append(hostile)
-	for sx in [-1,1]:
-		for sz in [-1,1]:
-			for offset in [Vector3(-3,0,-2),Vector3(3,0,5),Vector3(0,0,9)]:
-				spawn_loot(Vector3(sx*20,0,sz*19)+offset, rng.randi_range(15,45), "Crate")
-	for pos in [Vector3(-10,0,25), Vector3(10,0,-12), Vector3(29,0,-30)]:
-		spawn_loot(pos, 0, "Health")
+	for crate in raid_layout.crates:
+		spawn_loot(crate.position,int(crate.value),"Crate")
+	for pos in raid_layout.health:
+		spawn_loot(pos,0,"Health")
 	update_camera(1.0)
-	announce("Contrato opcional: recolha 3 caixas. Duas saidas ao norte.")
+	announce(str(raid_layout.name) + " | Contrato: 3 caixas. Saidas ao norte.")
 
 func spawn_loot(pos: Vector3, value: int, kind: String, saved: Dictionary = {}) -> void:
 	var data := saved.duplicate()
@@ -618,6 +624,7 @@ func finish(success: bool, message: String) -> void:
 		armor_enabled = false
 	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
 		weapon_index = 0
+	result = "%s | Zona %s\n%s" % [str(raid_layout.name),str(raid_layout.seed),result]
 	inventory.clear()
 	bag = 0
 	save_game()
@@ -716,7 +723,9 @@ func refresh_loadout() -> void:
 	var repair_cost := (60-armor_condition)*2
 	repair_button.text = "Reparar colete (%d cr)" % repair_cost
 	repair_button.disabled = armor_condition <= 0 or armor_condition >= 60 or bank < repair_cost
-	start_button.text = "INICIAR EXPEDICAO | " + str(weapon().name)
+	var unavailable := idx != 0 and weapon_stock[idx] <= 0
+	start_button.disabled = unavailable
+	start_button.text = "SEM ESTOQUE: compre ou selecione outra arma" if unavailable else "INICIAR EXPEDICAO | " + str(weapon().name)
 
 func selected_depot_index() -> int:
 	var selection := depot_list.get_selected_items()
@@ -787,6 +796,7 @@ func show_base() -> void:
 	extract_bar.hide()
 	hint.hide()
 	contract_label.hide()
+	zone_label.hide()
 	map_display.hide()
 	stamina_bar.hide()
 	base_info.text = "%s\n\nCreditos: %d   |   Valor extraido historico: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
@@ -815,6 +825,8 @@ func update_hud() -> void:
 	contract_label.modulate = Color("ff8a75") if remaining < 60 else Color.WHITE
 	stamina_bar.show()
 	stamina_bar.value = stamina
+	zone_label.show()
+	zone_label.text = "%s | Zona %s" % [str(raid_layout.name),str(raid_layout.seed)]
 	map_display.show()
 	map_display.refresh(player.position, [extraction_point, WEST_EXIT])
 	var nearby := nearest_loot()
@@ -865,6 +877,13 @@ func make_ui() -> void:
 	stamina_style.bg_color = Color("e4bb58")
 	stamina_bar.add_theme_stylebox_override("fill",stamina_style)
 	root.add_child(stamina_bar)
+	zone_label = Label.new()
+	zone_label.position = Vector2(25,147)
+	zone_label.add_theme_font_size_override("font_size",16)
+	zone_label.add_theme_color_override("font_outline_color",Color.BLACK)
+	zone_label.add_theme_constant_override("outline_size",5)
+	zone_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(zone_label)
 	map_display = RaidMap.new()
 	root.add_child(map_display)
 	map_display.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

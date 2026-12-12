@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.4
+# Extraction Zone — prototipo 0.5
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -64,3 +64,10 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Colete conserva durabilidade na extracao; e perdido na morte ou abandono quando equipado. Reparo custa 2 creditos por ponto. Arma de emergencia, municao e kit inicial continuam gratuitos; melhorias globais de dano persistem.
 - Migracao de saves v0.3: cada arma avancada desbloqueada vira uma unidade; colete desbloqueado vira um colete de 60 pontos. Creditos e historico preservados.
 - Teste manual: extrair itens, reiniciar, vender um item, recuperar arma, morrer equipado, conferir estoque e iniciar com AK; testar colete, dano, extracao e reparo; conferir save antigo e fechamento durante raid. Ainda nao executado no Godot.
+
+## Versao 0.5
+- Tres perfis de expedicao: Terminal de carga (6 inimigos), Perimetro militar (10) e Distrito industrial (8). Quatro setores por mapa; cada setor tem seu proprio modelo de distribuicao, rotacao e deslocamento. Posicoes de vias, caixas, patrulhas e arvores variam conforme uma seed local. Os dois pontos de extracao continuam ao norte e o spawn ao sudoeste.
+- Cada setor tem um corredor central reservado ao saque e aos NPCs, com caixas de valores distintos conforme a area. Os mesmos assets do Toon Shooter sao reutilizados.
+- Minimapa desenha as vias, setores e obstaculos reais definidos no layout. Nao revela saque ou inimigos. HUD e resumo exibem perfil e seed para diagnostico.
+- Na base, escolher arma sem estoque bloqueia a partida ate comprar ou selecionar uma arma disponivel. O save continua na versao 4; nao exige reinicio do progresso.
+- Teste headless (Godot 4, depois de importar assets): `godot --headless --path . --script scripts/tests/layout_test.gd`. Valida 100 seeds, contagens, determinismo, existencia de recursos e pontos livres de colisores planejados. Teste ainda nao executado neste ambiente. Verifique no editor a escala visual dos modelos, as rotas de IA e o enquadramento do minimapa.
