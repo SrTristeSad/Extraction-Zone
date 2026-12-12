@@ -5,6 +5,8 @@ var hurt_time := 0.0
 var kill_hit := false
 var usable := true
 var blocked := false
+var shot_bloom := 0.0
+var reload_progress := -1.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -14,11 +16,16 @@ func reset() -> void:
 	hurt_time = 0.0
 	kill_hit = false
 	blocked = false
+	shot_bloom = 0.0
+	reload_progress = -1.0
 	queue_redraw()
 
 func hit(killed: bool) -> void:
 	hit_time = 0.18
 	kill_hit = killed
+
+func shot(strength: float) -> void:
+	shot_bloom = minf(8.0,shot_bloom+3.0*strength)
 
 func hurt() -> void:
 	hurt_time = 0.30
@@ -28,6 +35,7 @@ func _process(delta: float) -> void:
 		return
 	hit_time = maxf(0.0,hit_time-delta)
 	hurt_time = maxf(0.0,hurt_time-delta)
+	shot_bloom = move_toward(shot_bloom,0.0,28.0*delta)
 	queue_redraw()
 
 func _draw() -> void:
@@ -44,9 +52,12 @@ func _draw() -> void:
 		return
 	var ink := Color("ffb470") if blocked else Color("f2f5eb")
 	for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-		draw_line(p+axis*5.0,p+axis*12.0,Color.BLACK,4.0,true)
-		draw_line(p+axis*5.0,p+axis*12.0,ink,1.5,true)
+		draw_line(p+axis*(5.0+shot_bloom),p+axis*(12.0+shot_bloom),Color.BLACK,4.0,true)
+		draw_line(p+axis*(5.0+shot_bloom),p+axis*(12.0+shot_bloom),ink,1.5,true)
 	draw_circle(p,1.5,ink)
+	if reload_progress >= 0.0:
+		draw_arc(p,20.0,0.0,TAU,32,Color(0,0,0,0.65),3.0,true)
+		draw_arc(p,20.0,-PI/2.0,-PI/2.0+TAU*reload_progress,32,Color("e9c974"),2.0,true)
 	if hit_time > 0.0:
 		var marker := Color("ffb65e") if kill_hit else Color.WHITE
 		for axis in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:

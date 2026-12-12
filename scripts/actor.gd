@@ -6,6 +6,7 @@ var embedded_guns: Dictionary = {}
 var fallback_gun: Node3D
 const GUN_NAMES := ["AK","GrenadeLauncher","Knife_1","Knife_2","Pistol","Revolver","Revolver_Small","RocketLauncher","ShortCannon","Shotgun","Shovel","SMG","Sniper","Sniper_2"]
 var hit_timer := 0.0
+var reload_animation := ""
 var animator: AnimationPlayer
 var health: int = 100
 var enemy: bool = false
@@ -67,6 +68,8 @@ func setup(is_enemy: bool) -> void:
 	animator = find_animator(visual)
 	if animator:
 		for key in animator.get_animation_list():
+			if String(key).get_file() in ["Reload","Reload_Gun","Gun_Reload"]:
+				reload_animation = String(key)
 			if String(key).get_file() in ["Idle", "Run", "Run_Gun", "Walk", "Idle_Shoot", "Run_Shoot", "Walk_Shoot"]:
 				animator.get_animation(key).loop_mode = Animation.LOOP_LINEAR
 	set_weapon("AK")
@@ -120,24 +123,35 @@ func play_anim(state: String) -> void:
 	for key in animator.get_animation_list():
 		if String(key).get_file() == state:
 			if animator.current_animation != key or not animator.is_playing():
-				animator.play(key, 0.12)
+				animator.play(key, 0.08)
 			return
+
+func begin_reload_anim(duration: float) -> void:
+	if animator == null or reload_animation.is_empty():
+		return
+	var clip := animator.get_animation(reload_animation)
+	if clip != null:
+		animator.play(reload_animation,0.08,clip.length/maxf(duration,0.05))
 
 func face(point: Vector3) -> void:
 	var target := Vector3(point.x, global_position.y, point.z)
 	if global_position.distance_squared_to(target) > 0.001:
 		look_at(target, Vector3.UP, true)
 
-func move_actor(direction: Vector3, speed: float, shooting: bool = false, running: bool = false, hard_stop: bool = false) -> void:
+func move_actor(direction: Vector3, speed: float, shooting: bool = false, running: bool = false, hard_stop: bool = false, reloading: bool = false) -> void:
 	var delta := get_physics_process_delta_time()
 	var target := direction*speed
 	var flat := Vector2(velocity.x,velocity.z)
 	var desired := Vector2(target.x,target.z)
-	flat = Vector2.ZERO if hard_stop else flat.move_toward(desired,(32.0 if direction.length_squared()>0.01 else 42.0)*delta)
+	flat = Vector2.ZERO if hard_stop else flat.move_toward(desired,((55.0 if not enemy else 32.0) if direction.length_squared()>0.01 else (72.0 if not enemy else 42.0))*delta)
 	velocity.x = flat.x
 	velocity.z = flat.y
 	velocity.y = -1.0
 	move_and_slide()
+	var actual := get_real_velocity()
+	flat = Vector2(actual.x,actual.z)
+	if reloading and animator != null and not reload_animation.is_empty() and String(animator.current_animation) == reload_animation and animator.is_playing():
+		return
 	hit_timer = maxf(0.0,hit_timer-delta)
 	if hit_timer > 0.0 and not shooting:
 		return

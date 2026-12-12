@@ -10,6 +10,8 @@ const AssetCheck = preload("res://scripts/asset_check.gd")
 const RaidDirector = preload("res://scripts/raid_director.gd")
 const CombatFeedback = preload("res://scripts/combat_feedback.gd")
 const RaidAudio = preload("res://scripts/raid_audio.gd")
+const ShotFX = preload("res://scripts/shot_fx.gd")
+const SHOT_HEIGHT := 1.15
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
@@ -108,7 +110,7 @@ var faction_kills := 0
 var enemy_ai := EnemyAI.new()
 var contract_label: Label
 var map_display: RaidMap
-var zoom_target := 21.0
+var zoom_target := 18.0
 const CAMERA_OFFSET := Vector3(0,23,19)
 var camera_center := Vector3.ZERO
 var combat_feedback: CombatFeedback
@@ -639,8 +641,9 @@ func _physics_process(delta: float) -> void:
 	if sprint:
 		player.face(player.position+movement)
 	var show_shoot := firing and (fire_time <= 0.0 or player_shot_time > 0.0)
+	var show_reload := reload_time > 0.0 and not treating and not inventory_open
 	var previous_position := player.position
-	player.move_actor(movement,(7.0 if sprint else 4.7)*medical.speed_factor(),show_shoot,sprint,inventory_open or treating)
+	player.move_actor(movement,(7.0 if sprint else 4.7)*medical.speed_factor(),show_shoot,sprint,inventory_open or treating,show_reload)
 	raid_audio.footstep(previous_position,player.position,sprint,RaidLayout.surface_at(raid_layout,player.position))
 	if reload_time > 0:
 		reload_time -= delta
@@ -657,6 +660,7 @@ func _physics_process(delta: float) -> void:
 			ammo -= 1
 			fire_time = float(weapon().delay)
 			player_shot_time = 0.12
+			combat_feedback.shot(1.6 if weapon_index == 2 else (0.65 if weapon_index == 1 else 1.0))
 			shoot(player,aim,int(weapon().damage)+upgrade*5,float(weapon().range))
 		else:
 			begin_reload()
@@ -683,12 +687,13 @@ func _physics_process(delta: float) -> void:
 		exit_active = Vector3.ZERO
 	update_camera(delta)
 	combat_feedback.usable = not inventory_open
+	combat_feedback.reload_progress = clampf(1.0-reload_time/float(weapon().reload),0.0,1.0) if reload_time > 0.0 else -1.0
 	var desired_mouse_mode := Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_HIDDEN
 	if Input.mouse_mode != desired_mouse_mode:
 		Input.mouse_mode = desired_mouse_mode
 	# Orange reticle when the aimed ray ends on scenery before an opponent.
 	if not inventory_open:
-		var start := player.position+Vector3.UP*1.15
+		var start := player.position+Vector3.UP*SHOT_HEIGHT
 		var direction := Vector3(aim.x-start.x,0,aim.z-start.z).normalized()
 		if direction.length_squared() > 0.001:
 			var aim_hit := ray(start,start+direction*float(weapon().range),player)
@@ -731,7 +736,7 @@ func mouse_ground() -> Vector3:
 	var mouse := get_viewport().get_mouse_position()
 	var origin := camera.project_ray_origin(mouse)
 	var direction := camera.project_ray_normal(mouse)
-	var hit: Variant = Plane(Vector3.UP,0).intersects_ray(origin,direction)
+	var hit: Variant = Plane(Vector3.UP,SHOT_HEIGHT).intersects_ray(origin,direction)
 	return hit if hit != null else player.position + Vector3.FORWARD
 
 func update_camera(delta: float) -> void:
@@ -744,13 +749,14 @@ func update_camera(delta: float) -> void:
 func begin_reload() -> void:
 	if ammo < int(weapon().mag) and reserve > 0 and reload_time <= 0:
 		reload_time = float(weapon().reload)
+		player.begin_reload_anim(reload_time)
 
 func ray(from: Vector3, to: Vector3, shooter: Actor) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from,to,3,[shooter.get_rid()])
 	return world.get_world_3d().direct_space_state.intersect_ray(query)
 
 func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> void:
-	var start := shooter.position + Vector3(0,1.15,0)
+	var start := shooter.position + Vector3.UP*SHOT_HEIGHT
 	var dir := Vector3(target.x-start.x,0,target.z-start.z).normalized()
 	if dir.length_squared() < 0.001:
 		return
@@ -805,14 +811,11 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 					spawn_loot(victim.position+Vector3(0.9,0,0.5),0,["Health","Bandage","Splint"][rng.randi_range(0,2)])
 	if shooter == player and not hit.is_empty() and hit.collider is StaticBody3D:
 		combat_feedback.blocked = true
-	var length := start.distance_to(end)
-	if length > 0.05:
-		var tracer := box_mesh(world,(start+end)*0.5,Vector3(0.045,0.045,length),Color("ffd26f"))
-		tracer.material_override = mat(Color("ffd26f"),true)
-		tracer.look_at(end)
-		get_tree().create_timer(0.08).timeout.connect(func():
-			if is_instance_valid(tracer):
-				tracer.queue_free())
+	var fx := ShotFX.new()
+	world.add_child(fx)
+	var actor_hit := not hit.is_empty() and hit.collider is Actor
+	var heavy := weapon_index == 2 if shooter == player else int(shooter.get_meta("weapon_index",0)) == 2
+	fx.configure(start,end,not hit.is_empty(),actor_hit,heavy)
 
 
 
@@ -1344,7 +1347,7 @@ func make_ui() -> void:
 	column.custom_minimum_size.x = 475
 	columns.add_child(column)
 	base_title = Label.new()
-	base_title.text = "EXTRACTION ZONE 0.12"
+	base_title.text = "EXTRACTION ZONE 0.13"
 	base_title.add_theme_font_size_override("font_size",38)
 	base_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(base_title)

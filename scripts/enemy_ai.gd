@@ -85,28 +85,35 @@ func find_cover(game, actor: Actor, opponent: Actor) -> Vector3:
 			best = point
 	return best
 
+# Three probes approximate the actor capsule instead of testing only its center.
+func corridor_clear(game, actor: Actor, direction: Vector3, length: float) -> bool:
+	var ahead := actor.position+Vector3.UP*0.65
+	var side := direction.cross(Vector3.UP)*0.39
+	for offset in [Vector3.ZERO,side,-side]:
+		var start: Vector3 = ahead+offset
+		var hit: Dictionary = game.ray(start,start+direction*length,actor)
+		if not hit.is_empty():
+			return false
+	return true
+
 func steer(game, actor: Actor, target: Vector3, delta: float) -> Vector3:
 	var direction := target-actor.position
 	direction.y = 0.0
 	if direction.length_squared() < 0.36:
 		return Vector3.ZERO
 	direction = direction.normalized()
-	var ahead := actor.position+Vector3.UP*0.65
 	actor.ai_block_time = maxf(0.0,actor.ai_block_time-delta)
 	if actor.ai_block_time > 0.0:
-		var detour_hit: Dictionary = game.ray(ahead,ahead+actor.ai_detour*1.4,actor)
-		if detour_hit.is_empty():
+		if corridor_clear(game,actor,actor.ai_detour,1.4):
 			return actor.ai_detour
 		actor.ai_block_time = 0.0
-	var hit: Dictionary = game.ray(ahead,ahead+direction*1.6,actor)
-	if hit.is_empty():
+	if corridor_clear(game,actor,direction,1.6):
 		return direction
 	var best := Vector3.ZERO
 	var best_score := INF
-	for degrees in [45.0,-45.0,90.0,-90.0,135.0,-135.0]:
+	for degrees in [35.0,-35.0,65.0,-65.0,90.0,-90.0,135.0,-135.0,180.0]:
 		var option := direction.rotated(Vector3.UP,deg_to_rad(degrees))
-		var probe: Dictionary = game.ray(ahead,ahead+option*2.0,actor)
-		if probe.is_empty():
+		if corridor_clear(game,actor,option,2.0):
 			var score := (actor.position+option*2.0).distance_squared_to(target)
 			if score < best_score:
 				best_score = score

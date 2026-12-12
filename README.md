@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.12
+# Extraction Zone — prototipo 0.13
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -122,3 +122,10 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Posto de comando permite selecionar a regiao ou deixar aleatoria; informa inimigos iniciais, caixas, extracoes e duracao. Bairro e ruinas sao habilitados independentemente conforme os modelos importados; natureza complementar funciona independentemente dos outros pacotes. Sem alteracao do save.
 - Audio opcional baseado nos arquivos originais CC0 Kenney Impact Sounds do pacote complementar, em `assets/complementary/impact_sounds/Audio/`. Passos do jogador dependem da distancia efetivamente percorrida e da superficie; impactos variam entre metal, madeira, generico e personagens. Coleta tem efeito proprio; 12 vozes simultaneas no maximo, volume por distancia, variacao de pitch. Sem audio inventado quando o pacote nao esta instalado. O pacote nao contem disparos: som de disparo ainda pendente. Toggle de audio no posto de comando, sem persistencia nesta versao.
 - Corrigida centralizacao de modelos externos com origem deslocada. Caminhos conferidos contra o ZIP complementar; arquivos glTF e dependencias externas conferidos. Binarios complementares continuam fora do repositorio; extraia o ZIP na raiz e importe no Godot. Os testes foram ampliados, mas nao executados no motor neste ambiente.
+
+## Versao 0.13 — resposta do combate
+- Mira usa o plano na altura do raio de disparo, em vez do chao, para alinhar cursor e colisao. Camera inicial mais proxima. Sem mudanca de dano, cadencia ou economia.
+- Efeitos visuais curtos por disparo: flash, tracador limitado pela colisao e particulas estilizadas de impacto. Reticula pulsa visualmente conforme a arma (nao altera precisao), e mostra o progresso da recarga.
+- Aceleracao e frenagem do jogador mais rapidas. Animacoes de movimento usam deslocamento real, inclusive diante de obstaculos; menor blend. Recarga usa clipe original se o modelo o oferecer; sem clipe nao inventa animacao.
+- NPCs verificam tres linhas para desviar, considerando a largura do corpo; mais alternativas de direcao. Ainda nao e navegacao global por NavMesh.
+- Testes manuais necessarios: mirar em alvos nas quatro direcoes, conferir tiros contra parede, recarregar parado e andando, observar NPC passando por canto estreito e andar contra obstaculo. Nao executado no Godot neste ambiente.
