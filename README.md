@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.5
+# Extraction Zone — prototipo 0.6
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -71,3 +71,10 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Minimapa desenha as vias, setores e obstaculos reais definidos no layout. Nao revela saque ou inimigos. HUD e resumo exibem perfil e seed para diagnostico.
 - Na base, escolher arma sem estoque bloqueia a partida ate comprar ou selecionar uma arma disponivel. O save continua na versao 4; nao exige reinicio do progresso.
 - Teste headless (Godot 4, depois de importar assets): `godot --headless --path . --script scripts/tests/layout_test.gd`. Valida 100 seeds, contagens, determinismo, existencia de recursos e pontos livres de colisores planejados. Teste ainda nao executado neste ambiente. Verifique no editor a escala visual dos modelos, as rotas de IA e o enquadramento do minimapa.
+
+## Versao 0.6
+- Guardas (anel azul) e saqueadores (anel laranja) ocupam setores diferentes. Ambos sao hostis ao jogador e a faccao rival; aliados nao sao selecionados como alvos, mas disparos podem acertar aliados por colisao.
+- IA separada em scripts/enemy_ai.gd: patrulha, investigacao de sons, busca por ultima posicao conhecida, combate e cobertura tentativa quando ferido. Visao exige distancia, arco frontal e raycast; sem perseguicao por coordenadas atuais de alvo invisivel. Contatos podem ser compartilhados entre aliados proximos.
+- Baixas entre faccoes deixam saque recuperavel normalmente, mas nao contam como abates do jogador. Resumo registra baixas entre faccoes separadamente. Anéis usam geometria nativa, sem assets extras.
+- Desvio de obstaculos com raycasts e memoria curta de direcao. Nao usa NavigationMesh: NPCs ainda podem ficar presos em geometrias complexas; cobertura depende de colisores e nao e garantida.
+- Teste unitario de regras de faccao e memoria: `godot --headless --path . --script scripts/tests/enemy_ai_test.gd`. Teste manual: observar combate entre grupos, romper contato visual, provocar ruido, verificar busca e retorno a patrulha, conferir saque e contadores. Testes Godot ainda pendentes de execucao.

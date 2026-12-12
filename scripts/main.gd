@@ -3,6 +3,7 @@ extends Node3D
 const Actor = preload("res://scripts/actor.gd")
 const RaidMap = preload("res://scripts/raid_map.gd")
 const RaidLayout = preload("res://scripts/raid_layout.gd")
+const EnemyAI = preload("res://scripts/enemy_ai.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
@@ -78,6 +79,8 @@ const CONTRACT_TARGET := 3
 var exit_active := Vector3.ZERO
 var contract_crates := 0
 var kills := 0
+var faction_kills := 0
+var enemy_ai := EnemyAI.new()
 var contract_label: Label
 var map_display: RaidMap
 var zoom_target := 21.0
@@ -256,6 +259,7 @@ func start_raid() -> void:
 	raid_time = 0
 	contract_crates = 0
 	kills = 0
+	faction_kills = 0
 	stamina = 100.0
 	exhausted = false
 	exit_active = Vector3.ZERO
@@ -267,6 +271,16 @@ func start_raid() -> void:
 		var enemy_weapon := rng.randi_range(0,2)
 		hostile.set_meta("weapon_index",enemy_weapon)
 		hostile.set_weapon(str(WEAPONS[enemy_weapon].model))
+		var sector_index := 0
+		var best_distance := INF
+		for i in range(raid_layout.sectors.size()):
+			var distance: float = pos.distance_squared_to(raid_layout.sectors[i].center)
+			if distance < best_distance:
+				best_distance = distance
+				sector_index = i
+		hostile.faction = 1 + sector_index % 2
+		hostile.ai_scan = rng.randf_range(0.0,0.25)
+		hostile.set_faction_marker()
 		hostile.health = 70
 		hostile.cooldown = rng.randf_range(0.3,1.2)
 		enemies.append(hostile)
@@ -275,7 +289,7 @@ func start_raid() -> void:
 	for pos in raid_layout.health:
 		spawn_loot(pos,0,"Health")
 	update_camera(1.0)
-	announce(str(raid_layout.name) + " | Contrato: 3 caixas. Saidas ao norte.")
+	announce(str(raid_layout.name) + " | Guardas azuis e saqueadores laranja sao hostis.")
 
 func spawn_loot(pos: Vector3, value: int, kind: String, saved: Dictionary = {}) -> void:
 	var data := saved.duplicate()
@@ -400,10 +414,6 @@ func _physics_process(delta: float) -> void:
 			ammo -= 1
 			fire_time = float(weapon().delay)
 			shoot(player,aim,int(weapon().damage)+upgrade*5,float(weapon().range))
-			for hostile in enemies:
-				if is_instance_valid(hostile) and not hostile.dead and hostile.position.distance_to(player.position) < 23:
-					hostile.alert = 5.0
-					hostile.last_seen = player.position
 		else:
 			begin_reload()
 	if pressed_once(KEY_E) and not inventory_open:
@@ -414,7 +424,7 @@ func _physics_process(delta: float) -> void:
 		announce("Tratamento aplicado.")
 	for hostile in enemies:
 		if is_instance_valid(hostile) and not hostile.dead:
-			update_enemy(hostile,delta)
+			enemy_ai.tick(self,hostile,delta)
 			if player.health <= 0:
 				finish(false,"Voce morreu na zona hostil.")
 				return
@@ -471,6 +481,7 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 	var dir := Vector3(target.x-start.x,0,target.z-start.z).normalized()
 	if dir.length_squared() < 0.001:
 		return
+	enemy_ai.on_shot(self,shooter)
 	var end := start + dir * distance
 	var hit := ray(start,end,shooter)
 	if not hit.is_empty():
@@ -482,10 +493,15 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 				armor -= absorbed
 				damage -= absorbed
 			victim.health -= damage
+			if victim.enemy and victim.health > 0 and enemy_ai.is_opponent(victim,shooter):
+				enemy_ai.remember(victim,shooter.position,5.0)
 			if victim.health <= 0 and victim.enemy:
 				victim.dead = true
 				if shooter == player:
 					kills += 1
+				elif shooter.faction != victim.faction:
+					faction_kills += 1
+				victim.hide_faction_marker()
 				victim.collision_layer = 0
 				victim.collision_mask = 0
 				victim.play_anim("Death")
@@ -504,53 +520,7 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 			if is_instance_valid(tracer):
 				tracer.queue_free())
 
-func update_enemy(hostile: Actor, delta: float) -> void:
-	hostile.cooldown -= delta
-	hostile.alert = maxf(0,hostile.alert-delta)
-	var distance := hostile.position.distance_to(player.position)
-	var visible := false
-	if distance < 18:
-		var hit := ray(hostile.position+Vector3(0,1.1,0),player.position+Vector3(0,1.1,0),hostile)
-		visible = not hit.is_empty() and hit.collider == player
-	if visible:
-		hostile.alert = 6
-		hostile.last_seen = player.position
-	var target: Vector3 = hostile.patrol
-	var speed := 1.8
-	if hostile.alert > 0:
-		target = hostile.last_seen
-		speed = 3.3
-	elif hostile.position.distance_to(target) < 1.1:
-		hostile.patrol = hostile.origin + Vector3(rng.randf_range(-5,5),0,rng.randf_range(-5,5))
-		target = hostile.patrol
-	hostile.face(player.position if visible else target)
-	var direction := (target-hostile.position).normalized()
-	direction.y = 0
-	if visible and distance < 10:
-		direction = Vector3.ZERO
-		if hostile.cooldown <= 0:
-			var idx := int(hostile.get_meta("weapon_index",0))
-			hostile.cooldown = rng.randf_range(0.85,1.5) * [1.0,0.75,1.6][idx]
-			shoot(hostile,player.position+Vector3(rng.randf_range(-0.8,0.8),0,rng.randf_range(-0.8,0.8)),[9,6,16][idx],20.0)
-	elif hostile.position.distance_to(target) < 0.6:
-		direction = Vector3.ZERO
-	if direction.length_squared() > 0.01:
-		var ahead := hostile.position + Vector3(0,0.65,0)
-		var block := ray(ahead,ahead+direction*1.5,hostile)
-		if not block.is_empty() and block.collider is StaticBody3D:
-			var left := direction.rotated(Vector3.UP,PI/2)
-			var right := -left
-			var left_hit := ray(ahead,ahead+left*2.2,hostile)
-			var right_hit := ray(ahead,ahead+right*2.2,hostile)
-			if left_hit.is_empty() and right_hit.is_empty():
-				direction = left if (ahead+left*2.2).distance_to(target) <= (ahead+right*2.2).distance_to(target) else right
-			elif left_hit.is_empty():
-				direction = left
-			elif right_hit.is_empty():
-				direction = right
-			else:
-				direction = -direction
-	hostile.move_actor(direction,speed,visible and distance < 10)
+
 
 func nearest_loot() -> int:
 	var best := -1
@@ -624,7 +594,7 @@ func finish(success: bool, message: String) -> void:
 		armor_enabled = false
 	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
 		weapon_index = 0
-	result = "%s | Zona %s\n%s" % [str(raid_layout.name),str(raid_layout.seed),result]
+	result = "%s | Zona %s\n%s\nBaixas entre faccoes: %d" % [str(raid_layout.name),str(raid_layout.seed),result,faction_kills]
 	inventory.clear()
 	bag = 0
 	save_game()

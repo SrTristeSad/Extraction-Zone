@@ -11,6 +11,39 @@ var patrol: Vector3
 var alert: float = 0.0
 var last_seen: Vector3
 var dead: bool = false
+# Faction 0 = player; 1 = guards; 2 = raiders.
+var faction := 0
+var ai_target: Node3D
+var ai_scan := 0.0
+var ai_state := "PATROL"
+var ai_search_time := 0.0
+var ai_search_point := Vector3.ZERO
+var ai_cover := Vector3.ZERO
+var ai_cover_valid := false
+var ai_cover_time := 0.0
+var ai_block_time := 0.0
+var ai_detour := Vector3.ZERO
+var faction_marker: MeshInstance3D
+
+func set_faction_marker() -> void:
+	if faction == 0:
+		return
+	faction_marker = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.43
+	ring.outer_radius = 0.51
+	faction_marker.mesh = ring
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("55b9f4") if faction == 1 else Color("f3a04c")
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	faction_marker.material_override = material
+	add_child(faction_marker)
+	faction_marker.position.y = 0.08
+
+func hide_faction_marker() -> void:
+	if is_instance_valid(faction_marker):
+		faction_marker.hide()
+
 
 func setup(is_enemy: bool) -> void:
 	enemy = is_enemy
