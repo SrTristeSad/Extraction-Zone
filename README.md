@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.6
+# Extraction Zone — prototipo 0.7
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -78,3 +78,9 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Baixas entre faccoes deixam saque recuperavel normalmente, mas nao contam como abates do jogador. Resumo registra baixas entre faccoes separadamente. Anéis usam geometria nativa, sem assets extras.
 - Desvio de obstaculos com raycasts e memoria curta de direcao. Nao usa NavigationMesh: NPCs ainda podem ficar presos em geometrias complexas; cobertura depende de colisores e nao e garantida.
 - Teste unitario de regras de faccao e memoria: `godot --headless --path . --script scripts/tests/enemy_ai_test.gd`. Teste manual: observar combate entre grupos, romper contato visual, provocar ruido, verificar busca e retorno a patrulha, conferir saque e contadores. Testes Godot ainda pendentes de execucao.
+
+## Versao 0.7
+- Ferimentos de jogo: impactos que passam pelo colete podem causar sangramento (ate 3 niveis, perda de vida a cada 2 segundos) ou lesao de mobilidade (velocidade reduzida em 30%, sem corrida). Efeitos probabilisticos e limitados ao jogador.
+- H: kit medico (+45 vida, 2,5 s); B: bandagem (remove sangramento, 1,2 s); J: tala (remove lesao, 1,8 s). Movimento, disparo, abrir mochila ou dano direto cancelam o tratamento sem consumir o item; o consumo ocorre na conclusao. Sangramento continua durante tratamento. Cinto separado da mochila, limite de 3 por tipo; inicio de raid com 1 kit e 1 bandagem gratuitos. Talas precisam ser encontradas. Suprimentos medicos restantes e ferimentos nao persistem entre raids.
+- Caixas com nomes variados (alimentos, ferramentas, eletronicos, suprimentos militares), continuam contando para contrato e rendem os valores anteriores. Usam os modelos existentes. Pontos medicos e parte dos inimigos mortos fornecem kits, bandagens e talas, com o mesmo modelo e etiquetas distintas. HUD mostra lesoes, quantidades e tratamento em curso; resumo mostra vida final.
+- Teste unitario: `godot --headless --path . --script scripts/tests/medical_test.gd`. Teste manual: sofrer dano, observar sangramento, tentar tratamento andando, testar interrupcao por ataque, concluir bandagem/tala, testar coleta com cinto cheio e extracao. O motor nao esta instalado neste ambiente, portanto os testes ainda nao foram executados.

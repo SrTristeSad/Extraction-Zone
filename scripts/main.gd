@@ -4,6 +4,7 @@ const Actor = preload("res://scripts/actor.gd")
 const RaidMap = preload("res://scripts/raid_map.gd")
 const RaidLayout = preload("res://scripts/raid_layout.gd")
 const EnemyAI = preload("res://scripts/enemy_ai.gd")
+const Medical = preload("res://scripts/medical.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
@@ -52,6 +53,12 @@ var armor_button: Button
 var weapon_choice: OptionButton
 var action_lock := 0.0
 var medkits := 1
+var bandages := 1
+var splints := 0
+var medical := Medical.new()
+var medical_label: Label
+const SUPPLY_LIMIT := 3
+const CRATE_CONTENTS := ["Alimentos","Pecas eletronicas","Ferramentas","Suprimentos militares"]
 var reload_time := 0.0
 var fire_time := 0.0
 var extraction := 0.0
@@ -253,6 +260,9 @@ func start_raid() -> void:
 	action_lock = 0.25
 	bag = 0
 	medkits = 1
+	bandages = 1
+	splints = 0
+	medical.reset()
 	reload_time = 0
 	fire_time = 0.3
 	extraction = 0
@@ -285,9 +295,12 @@ func start_raid() -> void:
 		hostile.cooldown = rng.randf_range(0.3,1.2)
 		enemies.append(hostile)
 	for crate in raid_layout.crates:
-		spawn_loot(crate.position,int(crate.value),"Crate")
-	for pos in raid_layout.health:
-		spawn_loot(pos,0,"Health")
+		var crate_value := int(crate.value)
+		var contents := str(CRATE_CONTENTS[rng.randi_range(0,CRATE_CONTENTS.size()-1)])
+		spawn_loot(crate.position,crate_value,"Crate",{"kind":"Crate","value":crate_value,"name":contents,"model":"Crate"})
+	var medical_kinds := ["Health","Bandage","Splint"]
+	for i in range(raid_layout.health.size()):
+		spawn_loot(raid_layout.health[i],0,medical_kinds[i % medical_kinds.size()])
 	update_camera(1.0)
 	announce(str(raid_layout.name) + " | Guardas azuis e saqueadores laranja sao hostis.")
 
@@ -298,6 +311,12 @@ func spawn_loot(pos: Vector3, value: int, kind: String, saved: Dictionary = {}) 
 		match kind:
 			"Health":
 				data.name = "Kit medico"
+				data.model = "Health"
+			"Bandage":
+				data.name = "Bandagem"
+				data.model = "Health"
+			"Splint":
+				data.name = "Tala"
 				data.model = "Health"
 			"Weapon":
 				data.name = "AK recuperada"
@@ -319,7 +338,7 @@ func spawn_loot(pos: Vector3, value: int, kind: String, saved: Dictionary = {}) 
 	label.font_size = 42
 	label.pixel_size = 0.007
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = Color("ffe3a0")
+	label.modulate = Color("8ee6bd") if data.kind in ["Health","Bandage","Splint"] else Color("ffe3a0")
 	node.add_child(label)
 	label.position.y = 1.25
 	loot.append({"node": node, "data": data})
@@ -361,6 +380,10 @@ func _physics_process(delta: float) -> void:
 	if mode != "raid":
 		return
 	raid_time += delta
+	player.health = maxi(0,player.health-medical.tick_bleeding(delta))
+	if player.health <= 0:
+		finish(false,"Voce morreu por ferimentos na zona hostil.")
+		return
 	if raid_time >= RAID_LIMIT:
 		finish(false,"Tempo esgotado. Evacuacao encerrada.")
 		return
@@ -371,6 +394,8 @@ func _physics_process(delta: float) -> void:
 		return
 	action_lock = maxf(0.0,action_lock-delta)
 	if pressed_once(KEY_TAB):
+		if medical.cancel():
+			announce("Tratamento cancelado.")
 		inventory_open = not inventory_open
 		inventory_panel.visible = inventory_open
 		action_lock = 0.25
@@ -387,9 +412,26 @@ func _physics_process(delta: float) -> void:
 		player.face(aim)
 	else:
 		movement = Vector3.ZERO
+	var heal_pressed := pressed_once(KEY_H)
+	var bandage_pressed := pressed_once(KEY_B)
+	var splint_pressed := pressed_once(KEY_J)
+	if movement.length_squared() > 0.01 or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if medical.cancel():
+			announce("Tratamento interrompido.")
+	elif not inventory_open and reload_time <= 0.0:
+		if heal_pressed:
+			begin_treatment("medkit",medkits)
+		elif bandage_pressed:
+			begin_treatment("bandage",bandages)
+		elif splint_pressed:
+			begin_treatment("splint",splints)
+	var treating := not medical.pending.is_empty()
+	var completed := medical.advance(delta)
+	if not completed.is_empty():
+		complete_treatment(completed)
 	if exhausted and stamina >= 25.0:
 		exhausted = false
-	sprint = Input.is_physical_key_pressed(KEY_SHIFT) and movement.length_squared() > 0.01 and not exhausted
+	sprint = Input.is_physical_key_pressed(KEY_SHIFT) and movement.length_squared() > 0.01 and not exhausted and not medical.injury
 	if sprint:
 		stamina = maxf(0.0, stamina - delta * 19.0)
 		if stamina <= 0.0:
@@ -397,17 +439,17 @@ func _physics_process(delta: float) -> void:
 			sprint = false
 	else:
 		stamina = minf(100.0, stamina + delta * 13.0)
-	var firing := not inventory_open and action_lock <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not sprint and reload_time <= 0 and ammo > 0
-	player.move_actor(movement, 7.0 if sprint else 4.7, firing)
+	var firing := not treating and not inventory_open and action_lock <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not sprint and reload_time <= 0 and ammo > 0
+	player.move_actor(movement,(7.0 if sprint else 4.7)*medical.speed_factor(),firing)
 	if reload_time > 0:
 		reload_time -= delta
 		if reload_time <= 0:
 			var count := mini(int(weapon().mag)-ammo,reserve)
 			ammo += count
 			reserve -= count
-	if pressed_once(KEY_R) and not inventory_open:
+	if pressed_once(KEY_R) and not inventory_open and not treating:
 		begin_reload()
-	if not inventory_open and action_lock <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and ammo <= 0 and not sprint:
+	if not treating and not inventory_open and action_lock <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and ammo <= 0 and not sprint:
 		begin_reload()
 	if firing and fire_time <= 0 and reload_time <= 0:
 		if ammo > 0:
@@ -416,12 +458,8 @@ func _physics_process(delta: float) -> void:
 			shoot(player,aim,int(weapon().damage)+upgrade*5,float(weapon().range))
 		else:
 			begin_reload()
-	if pressed_once(KEY_E) and not inventory_open:
+	if pressed_once(KEY_E) and not inventory_open and not treating:
 		collect_nearby()
-	if pressed_once(KEY_H) and not inventory_open and medkits > 0 and player.health < 100:
-		medkits -= 1
-		player.health = mini(100,player.health+45)
-		announce("Tratamento aplicado.")
 	for hostile in enemies:
 		if is_instance_valid(hostile) and not hostile.dead:
 			enemy_ai.tick(self,hostile,delta)
@@ -442,6 +480,26 @@ func _physics_process(delta: float) -> void:
 		exit_active = Vector3.ZERO
 	update_camera(delta)
 	update_hud()
+
+func begin_treatment(kind: String, count: int) -> void:
+	if count <= 0:
+		announce("Suprimento medico indisponivel.")
+		return
+	if medical.begin(kind,player.health):
+		announce("Tratando... fique parado e nao dispare.")
+	elif medical.pending.is_empty():
+		announce("Este tratamento nao e necessario agora.")
+
+func complete_treatment(kind: String) -> void:
+	match kind:
+		"medkit":
+			medkits -= 1
+		"bandage":
+			bandages -= 1
+		"splint":
+			splints -= 1
+	player.health = medical.apply(kind,player.health)
+	announce("Tratamento concluido.")
 
 func nearest_exit() -> Vector3:
 	return WEST_EXIT if player.position.distance_squared_to(WEST_EXIT) < player.position.distance_squared_to(extraction_point) else extraction_point
@@ -492,9 +550,17 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 				var absorbed := mini(armor,ceili(damage * 0.5))
 				armor -= absorbed
 				damage -= absorbed
+			if victim == player and damage > 0:
+				var interrupted := not medical.pending.is_empty()
+				medical.hit(damage,rng.randf(),rng.randf())
+				if interrupted:
+					announce("Tratamento interrompido por dano.")
 			victim.health -= damage
 			if victim.enemy and victim.health > 0 and enemy_ai.is_opponent(victim,shooter):
 				enemy_ai.remember(victim,shooter.position,5.0)
+			if victim == player and victim.health <= 0:
+				victim.health = 0
+				victim.play_anim("Death")
 			if victim.health <= 0 and victim.enemy:
 				victim.dead = true
 				if shooter == player:
@@ -511,6 +577,8 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 					spawn_loot(victim.position,price,"Weapon",{"kind":"Weapon","value":price,"name":str(WEAPONS[idx].name)+" recuperada","model":"CardboardBoxes_1","weapon_index":idx})
 				else:
 					spawn_loot(victim.position,rng.randi_range(35,60),"Salvage")
+				if rng.randf() < 0.25:
+					spawn_loot(victim.position+Vector3(0.9,0,0.5),0,["Health","Bandage","Splint"][rng.randi_range(0,2)])
 	var length := start.distance_to(end)
 	if length > 0.05:
 		var tracer := box_mesh(world,(start+end)*0.5,Vector3(0.045,0.045,length),Color("ffd26f"))
@@ -545,6 +613,18 @@ func collect_nearby() -> void:
 			return
 		medkits += 1
 		announce("Kit medico coletado.")
+	elif item.kind == "Bandage":
+		if bandages >= SUPPLY_LIMIT:
+			announce("Limite de bandagens atingido.")
+			return
+		bandages += 1
+		announce("Bandagem coletada.")
+	elif item.kind == "Splint":
+		if splints >= SUPPLY_LIMIT:
+			announce("Limite de talas atingido.")
+			return
+		splints += 1
+		announce("Tala coletada.")
 	else:
 		if inventory.size() >= BAG_SLOTS:
 			announce("Mochila cheia. TAB para gerenciar os slots.")
@@ -594,7 +674,7 @@ func finish(success: bool, message: String) -> void:
 		armor_enabled = false
 	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
 		weapon_index = 0
-	result = "%s | Zona %s\n%s\nBaixas entre faccoes: %d" % [str(raid_layout.name),str(raid_layout.seed),result,faction_kills]
+	result = "%s | Zona %s\n%s\nBaixas entre faccoes: %d | Vida final: %d" % [str(raid_layout.name),str(raid_layout.seed),result,faction_kills,maxi(0,player.health)]
 	inventory.clear()
 	bag = 0
 	save_game()
@@ -767,6 +847,7 @@ func show_base() -> void:
 	hint.hide()
 	contract_label.hide()
 	zone_label.hide()
+	medical_label.hide()
 	map_display.hide()
 	stamina_bar.hide()
 	base_info.text = "%s\n\nCreditos: %d   |   Valor extraido historico: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
@@ -797,10 +878,16 @@ func update_hud() -> void:
 	stamina_bar.value = stamina
 	zone_label.show()
 	zone_label.text = "%s | Zona %s" % [str(raid_layout.name),str(raid_layout.seed)]
+	medical_label.show()
+	var medical_status := "Sangramento: %d/3 | Lesao: %s | H kit %d / B bandagem %d / J tala %d" % [medical.bleeding,"SIM" if medical.injury else "nao",medkits,bandages,splints]
+	if not medical.pending.is_empty():
+		medical_status += " | Tratando %.1fs" % medical.remaining
+	medical_label.text = medical_status
+	medical_label.modulate = Color("ff9c85") if medical.bleeding > 0 or medical.injury else Color.WHITE
 	map_display.show()
 	map_display.refresh(player.position, [extraction_point, WEST_EXIT])
 	var nearby := nearest_loot()
-	var idle_hint := "WASD | Mouse | R recarga | E coletar | H curar | Shift correr | TAB mochila"
+	var idle_hint := "WASD | Mouse | R recarga | E coletar | H kit | B bandagem | J tala | TAB mochila"
 	if nearby >= 0:
 		idle_hint = "E - Coletar: " + str(loot[nearby].data.name)
 	hint.text = notice if notice_time > 0 else idle_hint
@@ -854,6 +941,13 @@ func make_ui() -> void:
 	zone_label.add_theme_constant_override("outline_size",5)
 	zone_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(zone_label)
+	medical_label = Label.new()
+	medical_label.position = Vector2(25,174)
+	medical_label.add_theme_font_size_override("font_size",16)
+	medical_label.add_theme_color_override("font_outline_color",Color.BLACK)
+	medical_label.add_theme_constant_override("outline_size",5)
+	medical_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(medical_label)
 	map_display = RaidMap.new()
 	root.add_child(map_display)
 	map_display.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
