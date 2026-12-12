@@ -2,6 +2,10 @@ extends CharacterBody3D
 
 var visual: Node3D
 var gun: Node3D
+var embedded_guns: Dictionary = {}
+var fallback_gun: Node3D
+const GUN_NAMES := ["AK","GrenadeLauncher","Knife_1","Knife_2","Pistol","Revolver","Revolver_Small","RocketLauncher","ShortCannon","Shotgun","Shovel","SMG","Sniper","Sniper_2"]
+var hit_timer := 0.0
 var animator: AnimationPlayer
 var health: int = 100
 var enemy: bool = false
@@ -59,23 +63,47 @@ func setup(is_enemy: bool) -> void:
 	var asset := "Character_Enemy" if enemy else "Character_Soldier"
 	visual = load("res://assets/Characters/glTF/" + asset + ".gltf").instantiate()
 	add_child(visual)
+	find_embedded_guns(visual)
 	animator = find_animator(visual)
 	if animator:
 		for key in animator.get_animation_list():
-			if String(key).get_file() in ["Idle", "Run", "Run_Gun", "Walk", "Idle_Shoot", "Run_Shoot"]:
+			if String(key).get_file() in ["Idle", "Run", "Run_Gun", "Walk", "Idle_Shoot", "Run_Shoot", "Walk_Shoot"]:
 				animator.get_animation(key).loop_mode = Animation.LOOP_LINEAR
 	set_weapon("AK")
 	play_anim("Idle")
 
+func find_embedded_guns(node: Node) -> void:
+	# glTF includes named meshes parented to the animated right-hand bone.
+	if node is MeshInstance3D:
+		var key := String(node.name)
+		if key in GUN_NAMES:
+			embedded_guns[key] = node
+			node.hide()
+	for child in node.get_children():
+		find_embedded_guns(child)
+
 func set_weapon(model: String) -> void:
-	if is_instance_valid(gun):
-		visual.remove_child(gun)
-		gun.queue_free()
-	gun = load("res://assets/Guns/glTF/" + model + ".gltf").instantiate()
-	visual.add_child(gun)
-	gun.position = Vector3(-0.32, 1.17, 0.55)
-	gun.rotation.y = -PI / 2.0
-	gun.scale = Vector3.ONE * 0.72
+	if is_instance_valid(fallback_gun):
+		fallback_gun.queue_free()
+		fallback_gun = null
+	for key in embedded_guns:
+		var mesh: Node3D = embedded_guns[key]
+		mesh.visible = key == model
+	if embedded_guns.has(model):
+		gun = embedded_guns[model]
+		return
+	# Older imported variants may not retain the embedded nodes.
+	fallback_gun = load("res://assets/Guns/glTF/"+model+".gltf").instantiate()
+	visual.add_child(fallback_gun)
+	fallback_gun.position = Vector3(-0.32,1.17,0.55)
+	fallback_gun.rotation.y = -PI/2.0
+	fallback_gun.scale = Vector3.ONE*0.72
+	gun = fallback_gun
+
+func react_hit() -> void:
+	if not dead and health > 0:
+		hit_timer = 0.15
+		play_anim("HitReact")
 
 func find_animator(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
@@ -100,12 +128,25 @@ func face(point: Vector3) -> void:
 	if global_position.distance_squared_to(target) > 0.001:
 		look_at(target, Vector3.UP, true)
 
-func move_actor(direction: Vector3, speed: float, shooting: bool = false) -> void:
-	velocity.x = direction.x * speed
-	velocity.z = direction.z * speed
+func move_actor(direction: Vector3, speed: float, shooting: bool = false, running: bool = false, hard_stop: bool = false) -> void:
+	var delta := get_physics_process_delta_time()
+	var target := direction*speed
+	var flat := Vector2(velocity.x,velocity.z)
+	var desired := Vector2(target.x,target.z)
+	flat = Vector2.ZERO if hard_stop else flat.move_toward(desired,(32.0 if direction.length_squared()>0.01 else 42.0)*delta)
+	velocity.x = flat.x
+	velocity.z = flat.y
 	velocity.y = -1.0
 	move_and_slide()
-	if direction.length_squared() > 0.01:
-		play_anim("Run_Shoot" if shooting else "Run_Gun")
+	hit_timer = maxf(0.0,hit_timer-delta)
+	if hit_timer > 0.0 and not shooting:
+		return
+	if flat.length_squared() > 0.25:
+		if shooting:
+			play_anim("Walk_Shoot" if speed < 5.5 else "Run_Shoot")
+		elif running or speed >= 5.5:
+			play_anim("Run_Gun")
+		else:
+			play_anim("Walk")
 	else:
 		play_anim("Idle_Shoot" if shooting else "Idle")

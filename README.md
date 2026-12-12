@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.9
+# Extraction Zone — prototipo 0.10
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -101,3 +101,9 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Contrato sorteado por expedicao: extrair 3 caixas (75 cr), extrair 150 cr em saque (100 cr), ou eliminar 3 inimigos pessoalmente e extrair (120 cr). Objetivos opcionais; nao pagam em derrota. HUD e resumo refletem o contrato atual.
 - Dois eventos programados por raid, em ordem aleatoria: carga rara de 125 cr e reforcos de 2 NPCs de uma faccao existente. Primeiro evento entre 40 e 75 s; segundo 65 a 100 s depois. Eventos tentam pontos de estrada distantes do jogador, das extracoes e sem ocupacao/colisao. Se nenhum ponto serve, tentam novamente 10 s depois; nao ocorrem no ultimo minuto. Carga marcada no minimapa enquanto estiver no chao, com caixa ja existente. Nenhum novo asset.
 - A verificacao de assets da 0.8.1 continua ativa. O save v5 nao muda. Teste unitario: `godot --headless --path . --script scripts/tests/raid_director_test.gd`. Teste manual: esperar os dois eventos, conferir colisoes, recolher carga, verificar contratos e bonus. Testes Godot pendentes de execucao.
+
+## Versao 0.10 — movimentacao e feedback
+- Os glTF Character_Soldier e Character_Enemy contem 14 meshes de armas ligados ao osso Index1.R, confirmados nos arquivos originais. O ator agora esconde todos os modelos embutidos exceto o selecionado, preservando a pose e a animacao da mao. Se o importador nao preservar um modelo nomeado, usa a montagem externa anterior como fallback. Sem alteracao de assets.
+- Aceleracao e frenagem na movimentacao; parada imediata para mochila/tratamento, orientacao na direcao do movimento durante corrida e animacoes Walk/Walk_Shoot/Run_Gun em vez de correr sempre. Reacao breve a dano com HitReact.
+- Reticula em tela durante a raid, branca normalmente e laranja quando o raycast atinge o cenario. Marcador de acerto e eliminacao, efeito de borda ao receber dano; cursor do sistema visivel na mochila e base. Camera inicial centralizada e acompanhamento suavizado independente da taxa de quadros da fisica. Sem novos modelos ou texturas.
+- Save e regras de economia mantidos. Verificacao de modelos da v0.8.1 preservada. Teste manual: alternar as tres armas, confirmar somente um mesh visivel e alinhado durante caminhada/corrida/tiro, abrir mochila, conferir cursor, mover diagonalmente, observar camera, acertar NPC e obstaculo. Ainda nao executado no Godot.

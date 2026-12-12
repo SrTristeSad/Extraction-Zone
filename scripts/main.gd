@@ -8,6 +8,7 @@ const Medical = preload("res://scripts/medical.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const AssetCheck = preload("res://scripts/asset_check.gd")
 const RaidDirector = preload("res://scripts/raid_director.gd")
+const CombatFeedback = preload("res://scripts/combat_feedback.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
@@ -103,6 +104,10 @@ var enemy_ai := EnemyAI.new()
 var contract_label: Label
 var map_display: RaidMap
 var zoom_target := 21.0
+const CAMERA_OFFSET := Vector3(0,23,19)
+var camera_center := Vector3.ZERO
+var combat_feedback: Control
+var player_shot_time := 0.0
 var stamina := 100.0
 var stamina_bar: ProgressBar
 var exhausted := false
@@ -315,6 +320,11 @@ func start_raid() -> void:
 	previous.clear()
 	player = spawn_actor(raid_layout.spawn, false)
 	player.set_weapon(str(weapon().model))
+	camera_center = player.position
+	camera.position = camera_center+CAMERA_OFFSET
+	player_shot_time = 0.0
+	combat_feedback.reset()
+	combat_feedback.show()
 	for pos in raid_layout.enemies:
 		var sector_index := 0
 		var best_distance := INF
@@ -492,6 +502,7 @@ func _physics_process(delta: float) -> void:
 		finish(false,"Tempo esgotado. Evacuacao encerrada.")
 		return
 	fire_time = maxf(0,fire_time-delta)
+	player_shot_time = maxf(0.0,player_shot_time-delta)
 	notice_time = maxf(0,notice_time-delta)
 	if pressed_once(KEY_ESCAPE):
 		finish(false,"Expedicao abandonada.")
@@ -544,7 +555,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		stamina = minf(100.0, stamina + delta * 13.0)
 	var firing := not treating and not inventory_open and action_lock <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not sprint and reload_time <= 0 and ammo > 0
-	player.move_actor(movement,(7.0 if sprint else 4.7)*medical.speed_factor(),firing)
+	if sprint:
+		player.face(player.position+movement)
+	var show_shoot := firing and (fire_time <= 0.0 or player_shot_time > 0.0)
+	player.move_actor(movement,(7.0 if sprint else 4.7)*medical.speed_factor(),show_shoot,sprint,inventory_open or treating)
 	if reload_time > 0:
 		reload_time -= delta
 		if reload_time <= 0:
@@ -559,6 +573,7 @@ func _physics_process(delta: float) -> void:
 		if ammo > 0:
 			ammo -= 1
 			fire_time = float(weapon().delay)
+			player_shot_time = 0.12
 			shoot(player,aim,int(weapon().damage)+upgrade*5,float(weapon().range))
 		else:
 			begin_reload()
@@ -584,6 +599,15 @@ func _physics_process(delta: float) -> void:
 		extraction = 0
 		exit_active = Vector3.ZERO
 	update_camera(delta)
+	combat_feedback.usable = not inventory_open
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_HIDDEN
+	# Orange reticle when the aimed ray ends on scenery before an opponent.
+	if not inventory_open:
+		var start := player.position+Vector3.UP*1.15
+		var direction := Vector3(aim.x-start.x,0,aim.z-start.z).normalized()
+		if direction.length_squared() > 0.001:
+			var aim_hit := ray(start,start+direction*float(weapon().range),player)
+			combat_feedback.blocked = not aim_hit.is_empty() and aim_hit.collider is StaticBody3D
 	update_hud()
 
 func begin_treatment(kind: String, count: int) -> void:
@@ -626,10 +650,11 @@ func mouse_ground() -> Vector3:
 	return hit if hit != null else player.position + Vector3.FORWARD
 
 func update_camera(delta: float) -> void:
-	var target: Vector3 = player.position + Vector3(0,23,19)
-	camera.position = camera.position.lerp(target, minf(1,delta*8))
-	camera.size = lerpf(camera.size, zoom_target, minf(1,delta*8))
-	camera.look_at(camera.position-Vector3(0,23,19),Vector3.UP)
+	var follow := 1.0-exp(-10.0*delta)
+	camera_center = camera_center.lerp(player.position,follow)
+	camera.position = camera_center+CAMERA_OFFSET
+	camera.size = lerpf(camera.size,zoom_target,follow)
+	camera.look_at(camera_center,Vector3.UP)
 
 func begin_reload() -> void:
 	if ammo < int(weapon().mag) and reserve > 0 and reload_time <= 0:
@@ -661,6 +686,12 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 				if interrupted:
 					announce("Tratamento interrompido por dano.")
 			victim.health -= damage
+			if damage > 0:
+				victim.react_hit()
+				if shooter == player:
+					combat_feedback.hit(victim.health <= 0)
+				if victim == player:
+					combat_feedback.hurt()
 			if victim.enemy and victim.health > 0 and enemy_ai.is_opponent(victim,shooter):
 				enemy_ai.remember(victim,shooter.position,5.0)
 			if victim == player and victim.health <= 0:
@@ -684,6 +715,8 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 					spawn_loot(victim.position,rng.randi_range(35,60),"Salvage")
 				if rng.randf() < 0.25:
 					spawn_loot(victim.position+Vector3(0.9,0,0.5),0,["Health","Bandage","Splint"][rng.randi_range(0,2)])
+	if shooter == player and not hit.is_empty() and hit.collider is StaticBody3D:
+		combat_feedback.blocked = true
 	var length := start.distance_to(end)
 	if length > 0.05:
 		var tracer := box_mesh(world,(start+end)*0.5,Vector3(0.045,0.045,length),Color("ffd26f"))
@@ -991,6 +1024,8 @@ func recover_weapon() -> void:
 
 func show_base() -> void:
 	mode = "base"
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	combat_feedback.hide()
 	inventory_open = false
 	inventory_panel.hide()
 	if is_instance_valid(world):
@@ -1067,6 +1102,10 @@ func make_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	combat_feedback = CombatFeedback.new()
+	root.add_child(combat_feedback)
+	combat_feedback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	combat_feedback.hide()
 	hud = Label.new()
 	hud.position = Vector2(25,18)
 	hud.add_theme_font_size_override("font_size",22)
