@@ -133,3 +133,6 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 ## Versao 0.14 — navegacao de NPCs
 - Grade A* de 87 por 87 celulas, reconstruida por expedicao com as dimensoes planejadas de props e troncos, margem de 0,55m e diagonais sem cortar cantos. Rotas recalculadas aproximadamente a cada 0,8s ou quando o destino muda; desvio local continua tratando personagens e colisoes reais. NPCs pausam entre patrulhas. Nao altera visao, memoria, combate ou saves.
 - Teste `godot --headless --path . --script scripts/tests/navigation_test.gd` verifica desvio de parede e conectividade em 48 layouts. Grade usa footprints conservadores, nao NavMesh nem interior de predios. Testes do motor ainda pendentes.
+
+### Validacao automatizada
+O workflow `Godot validation` importa os modelos, verifica erros de script, executa os testes em `scripts/tests/` e inicia a cena principal em modo headless com Godot 4.4.1. Consulte a aba Actions. Nao substitui teste visual, de controles ou dos assets complementares opcionais.

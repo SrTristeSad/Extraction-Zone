@@ -1,0 +1,49 @@
+name: Godot validation
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GODOT_VERSION: 4.4.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot version
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" > "$RUNNER_TEMP/godot-path"
+      - name: Import and check scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot="$(cat "$RUNNER_TEMP/godot-path")"
+          "$godot" --headless --path . --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Run test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot="$(cat "$RUNNER_TEMP/godot-path")"
+          for test in scripts/tests/*_test.gd; do
+            echo "Running $test"
+            "$godot" --headless --path . --script "$test" 2>&1 | tee "$RUNNER_TEMP/test.log"
+            if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/test.log"; then exit 1; fi
+          done
+      - name: Boot main scene
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot="$(cat "$RUNNER_TEMP/godot-path")"
+          "$godot" --headless --path . --quit-after 120 2>&1 | tee "$RUNNER_TEMP/boot.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/boot.log"; then exit 1; fi
