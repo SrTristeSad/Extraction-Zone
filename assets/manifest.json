@@ -1,0 +1,376 @@
+{
+  "source": "https://quaternius.com/packs/toonshootergamekit.html",
+  "license": "CC0-1.0",
+  "files": [
+    {
+      "path": "assets/Characters/glTF/Character_Enemy.gltf",
+      "sha": "74ccfeb723d453ff4269903dad1e01edd3021c35",
+      "size": 2274104
+    },
+    {
+      "path": "assets/Characters/glTF/Character_Hazmat.gltf",
+      "sha": "e5414b6209ab56d95d8fc6acc5c8e6d0c3129262",
+      "size": 2325520
+    },
+    {
+      "path": "assets/Characters/glTF/Character_Soldier.gltf",
+      "sha": "9d7491e1b7a4db4cd897cb4a60a11e61cdce30b6",
+      "size": 2343513
+    },
+    {
+      "path": "assets/Environment/glTF/Barrier_Fixed.gltf",
+      "sha": "f02e68542bdef19e45ffc726c9ae9fc4396751b3",
+      "size": 207178
+    },
+    {
+      "path": "assets/Environment/glTF/Barrier_Large.gltf",
+      "sha": "5112d0e319c795fa52d97fbb29bd4858030374ed",
+      "size": 161083
+    },
+    {
+      "path": "assets/Environment/glTF/Barrier_Single.gltf",
+      "sha": "08f662543c46dfc8da1ea83c875955923342526c",
+      "size": 17441
+    },
+    {
+      "path": "assets/Environment/glTF/Barrier_Trash.gltf",
+      "sha": "afe480f590ebc86f342b103f6b5ab59f53688544",
+      "size": 169375
+    },
+    {
+      "path": "assets/Environment/glTF/BearTrap_Closed.gltf",
+      "sha": "3af61a576b403bfbcdd01ed407275db48b7baf40",
+      "size": 33602
+    },
+    {
+      "path": "assets/Environment/glTF/BearTrap_Open.gltf",
+      "sha": "b947f03ce93035dfcf866502dcacad4ca683b8c5",
+      "size": 33601
+    },
+    {
+      "path": "assets/Environment/glTF/BrickWall_1.gltf",
+      "sha": "ad1cf82dd9388a1f8222987e95e4f6678656f71a",
+      "size": 10334
+    },
+    {
+      "path": "assets/Environment/glTF/BrickWall_2.gltf",
+      "sha": "961d28a92893132d8def9837655a035c673056f3",
+      "size": 18111
+    },
+    {
+      "path": "assets/Environment/glTF/CardboardBoxes_1.gltf",
+      "sha": "b97a30781354f8cd66c9cfe866d46a9ce78ecafc",
+      "size": 10679
+    },
+    {
+      "path": "assets/Environment/glTF/CardboardBoxes_2.gltf",
+      "sha": "f65deb759af4d8e8ba3a915c2cf859b68804cdc4",
+      "size": 10840
+    },
+    {
+      "path": "assets/Environment/glTF/CardboardBoxes_3.gltf",
+      "sha": "6a085e9206f63d35fca0d5930bba5d4ad6fc4337",
+      "size": 34343
+    },
+    {
+      "path": "assets/Environment/glTF/CardboardBoxes_4.gltf",
+      "sha": "6e2a4f6f262baa615cf9ecb71a105022e17d72cf",
+      "size": 34772
+    },
+    {
+      "path": "assets/Environment/glTF/Container_Long.gltf",
+      "sha": "12a126d1ad16629b733ec2e16e6c1ccad0fdfb63",
+      "size": 82360
+    },
+    {
+      "path": "assets/Environment/glTF/Container_Small.gltf",
+      "sha": "85dab4fc7db73ddef222341184295c097b00f5c8",
+      "size": 57078
+    },
+    {
+      "path": "assets/Environment/glTF/Crate.gltf",
+      "sha": "b2c60f28ea8758920ec1116b234f70ebb06993f9",
+      "size": 17892
+    },
+    {
+      "path": "assets/Environment/glTF/Debris_BrokenCar.gltf",
+      "sha": "1407352a0c040eeb9bf12702cbf72581642bb3af",
+      "size": 131668
+    },
+    {
+      "path": "assets/Environment/glTF/Debris_Papers_1.gltf",
+      "sha": "6da60a467add5f2e0e867a82cec565ad5e74a8ce",
+      "size": 3566
+    },
+    {
+      "path": "assets/Environment/glTF/Debris_Papers_2.gltf",
+      "sha": "cf91ab21e87aebc04eaee83f4d2d869e1ea3f43d",
+      "size": 3847
+    },
+    {
+      "path": "assets/Environment/glTF/Debris_Papers_3.gltf",
+      "sha": "2b67e3285c02e5656d2ca2a012eb07489e998f6e",
+      "size": 3132
+    },
+    {
+      "path": "assets/Environment/glTF/Debris_Pile.gltf",
+      "sha": "26b3f2e2aaaabbf91609e246222637934b65a5c4",
+      "size": 36734
+    },
+    {
+      "path": "assets/Environment/glTF/Debris_Tires.gltf",
+      "sha": "cc5db08641821340fb07f2cf65b64e521e31adff",
+      "size": 106891
+    },
+    {
+      "path": "assets/Environment/glTF/ExplodingBarrel.gltf",
+      "sha": "ff36c191dd81bf2e4617e559d930bf48964a9153",
+      "size": 26314
+    },
+    {
+      "path": "assets/Environment/glTF/ExplodingBarrel_Spilled.gltf",
+      "sha": "a6c07623eda731cd3b94f752710f1ec6a142f91c",
+      "size": 33772
+    },
+    {
+      "path": "assets/Environment/glTF/Fence.gltf",
+      "sha": "fae8b37839d2b37702dc12048c792055d6e0d3ec",
+      "size": 9800
+    },
+    {
+      "path": "assets/Environment/glTF/Fence_Long.gltf",
+      "sha": "d2471ab672d763bb77b9a2583d13f81e0a7a94a4",
+      "size": 9805
+    },
+    {
+      "path": "assets/Environment/glTF/GasCan.gltf",
+      "sha": "ce1c229ff76118dc13726a78c43b714795437e8e",
+      "size": 39211
+    },
+    {
+      "path": "assets/Environment/glTF/GasTank.gltf",
+      "sha": "0cd4413c198629592fb821515f21161727319ab7",
+      "size": 45315
+    },
+    {
+      "path": "assets/Environment/glTF/Health.gltf",
+      "sha": "28b1938343541c3470335be0160b271b646740d1",
+      "size": 36391
+    },
+    {
+      "path": "assets/Environment/glTF/Key.gltf",
+      "sha": "13019d2323f42da899c6ddf036900deea5c7d4d4",
+      "size": 17557
+    },
+    {
+      "path": "assets/Environment/glTF/Landmine.gltf",
+      "sha": "d6634562f28b8e6e6a44ad9e9973b55fffbb001c",
+      "size": 18550
+    },
+    {
+      "path": "assets/Environment/glTF/MetalFence.gltf",
+      "sha": "bb0c7e1f7272c94bb74b11fed6279c720c9cf713",
+      "size": 120224
+    },
+    {
+      "path": "assets/Environment/glTF/Pallet.gltf",
+      "sha": "5cfad0856ff1ba4ad3cb0d1c5607d04b574cc7f8",
+      "size": 13938
+    },
+    {
+      "path": "assets/Environment/glTF/Pallet_Broken.gltf",
+      "sha": "236d44e3e237ffed90b1b194a79b5c57e0f256b2",
+      "size": 21615
+    },
+    {
+      "path": "assets/Environment/glTF/Pipes.gltf",
+      "sha": "5afebb639752fd43c0d9a2c860b194430039a90f",
+      "size": 28494
+    },
+    {
+      "path": "assets/Environment/glTF/SackTrench.gltf",
+      "sha": "159ecb926eed5d0ee3276ec85e3670f7c3edf2db",
+      "size": 25095
+    },
+    {
+      "path": "assets/Environment/glTF/SackTrench_Small.gltf",
+      "sha": "a78372833297a95883be80ac45ca3dde91056c1f",
+      "size": 13899
+    },
+    {
+      "path": "assets/Environment/glTF/Sign.gltf",
+      "sha": "c3616f6e36a01760c52a4c448e08ce05d47170f3",
+      "size": 14328
+    },
+    {
+      "path": "assets/Environment/glTF/Sofa.gltf",
+      "sha": "b1edf617639abcf91a425c50b6e53beec526ecbd",
+      "size": 20214
+    },
+    {
+      "path": "assets/Environment/glTF/Sofa_Small.gltf",
+      "sha": "f89d21a7a923e4442b929fbf73ee24c0ee441103",
+      "size": 13882
+    },
+    {
+      "path": "assets/Environment/glTF/StreetLight.gltf",
+      "sha": "489b28f1d020d974d24e83f5717fa5bb21cce80e",
+      "size": 15197
+    },
+    {
+      "path": "assets/Environment/glTF/Structure_1.gltf",
+      "sha": "27e0a4cd9baae9f2b53d98a336543be5e1ee38b5",
+      "size": 335130
+    },
+    {
+      "path": "assets/Environment/glTF/Structure_2.gltf",
+      "sha": "cf98ed4fe7bb6206d776ba96f24bac968188149b",
+      "size": 443202
+    },
+    {
+      "path": "assets/Environment/glTF/Structure_3.gltf",
+      "sha": "788d0289d79d162e2e92de38fd3145a3a588cfae",
+      "size": 439060
+    },
+    {
+      "path": "assets/Environment/glTF/Structure_4.gltf",
+      "sha": "735ee7082aa47984104292e7ede06a617aa0d352",
+      "size": 449315
+    },
+    {
+      "path": "assets/Environment/glTF/Tank.gltf",
+      "sha": "aa6cc9832c2e7f5743dd82ee15f80a4f0c8747f0",
+      "size": 147897
+    },
+    {
+      "path": "assets/Environment/glTF/TrafficCone.gltf",
+      "sha": "18732a6c938814c8790edc31ab47bd1a0a24e81b",
+      "size": 11626
+    },
+    {
+      "path": "assets/Environment/glTF/TrashContainer.gltf",
+      "sha": "d5b4054d90d8c24cbe3f03b746abbef6fc2d8b6c",
+      "size": 27344
+    },
+    {
+      "path": "assets/Environment/glTF/TrashContainer_Open.gltf",
+      "sha": "fb2eb21b08b00bd9c352f8363c081eb84483cec6",
+      "size": 81642
+    },
+    {
+      "path": "assets/Environment/glTF/Tree_1.gltf",
+      "sha": "700135c8f3621e40187409d6efd338e3158eca3d",
+      "size": 64892
+    },
+    {
+      "path": "assets/Environment/glTF/Tree_2.gltf",
+      "sha": "2c54f25081213ed30ee19bd36b6bee330b6e317e",
+      "size": 44241
+    },
+    {
+      "path": "assets/Environment/glTF/Tree_3.gltf",
+      "sha": "26e4fd87f01e0cbb28479c9447b50823793f5171",
+      "size": 62572
+    },
+    {
+      "path": "assets/Environment/glTF/Tree_4.gltf",
+      "sha": "68af8f2d8b196f6af7f62e36cc4218ba65ff16fc",
+      "size": 29749
+    },
+    {
+      "path": "assets/Environment/glTF/WaterTank_Floor.gltf",
+      "sha": "11de882952b54559b1eb183e70794a1aec6c0e83",
+      "size": 35272
+    },
+    {
+      "path": "assets/Environment/glTF/WaterTank_Platform.gltf",
+      "sha": "70714a5166b51d71089702fd47dcd3cfdbdccf55",
+      "size": 48073
+    },
+    {
+      "path": "assets/Environment/glTF/WoodPlanks.gltf",
+      "sha": "300aac3a0a370a94f242c555a40a0d03328e0706",
+      "size": 15063
+    },
+    {
+      "path": "assets/Guns/glTF/AK.gltf",
+      "sha": "72f2eb5596c7a5ed9a116676d6d3e66ce58633c6",
+      "size": 81180
+    },
+    {
+      "path": "assets/Guns/glTF/FireGrenade.gltf",
+      "sha": "10647465c7fe70a82ce85111f6135d7ab151bf04",
+      "size": 43296
+    },
+    {
+      "path": "assets/Guns/glTF/Grenade.gltf",
+      "sha": "46d9ee60e69540794748d5ef2f0b624736cef597",
+      "size": 35175
+    },
+    {
+      "path": "assets/Guns/glTF/GrenadeLauncher.gltf",
+      "sha": "dec51b0fd4c1d07231df0b82565a3439e2c8f780",
+      "size": 78520
+    },
+    {
+      "path": "assets/Guns/glTF/Knife_1.gltf",
+      "sha": "4e0c30080fa44bc75dd8cc8ee6ed60556193f4ec",
+      "size": 36439
+    },
+    {
+      "path": "assets/Guns/glTF/Knife_2.gltf",
+      "sha": "334a403d6b0fd06fcb286e137d10110759bdcb94",
+      "size": 38279
+    },
+    {
+      "path": "assets/Guns/glTF/Pistol.gltf",
+      "sha": "f67a05ab802226f35165b2c2a86afe7a85073c2f",
+      "size": 59603
+    },
+    {
+      "path": "assets/Guns/glTF/Revolver.gltf",
+      "sha": "89aa857a48819bf73ef45df05143d88c1b9b3045",
+      "size": 84580
+    },
+    {
+      "path": "assets/Guns/glTF/Revolver_Small.gltf",
+      "sha": "1a491150f7cc96f15ec1789631a0d5ffce14814c",
+      "size": 77084
+    },
+    {
+      "path": "assets/Guns/glTF/RocketLauncher.gltf",
+      "sha": "1e79fb7b0af14cad0725b6605f485f05b46f55ba",
+      "size": 72757
+    },
+    {
+      "path": "assets/Guns/glTF/SMG.gltf",
+      "sha": "58007d3a696aa1efe3e7bd6f0ef3858418ad59d2",
+      "size": 63255
+    },
+    {
+      "path": "assets/Guns/glTF/ShortCannon.gltf",
+      "sha": "fc9d703e37f2162efcac593799c197891c92ffbd",
+      "size": 34087
+    },
+    {
+      "path": "assets/Guns/glTF/Shotgun.gltf",
+      "sha": "72f8334cbf40fbd2147bf4dc739c6367112488d6",
+      "size": 68766
+    },
+    {
+      "path": "assets/Guns/glTF/Shovel.gltf",
+      "sha": "c2e30afe98b63ef5a9b1ea3fc843ddbd99229af8",
+      "size": 36243
+    },
+    {
+      "path": "assets/Guns/glTF/Sniper.gltf",
+      "sha": "4ce690725b0ed72ab0b13019a1de381f2a33d4c6",
+      "size": 116733
+    },
+    {
+      "path": "assets/Guns/glTF/Sniper_2.gltf",
+      "sha": "fad62aa08c74c7193b24a69373d9a217c5ada72d",
+      "size": 82122
+    }
+  ]
+}

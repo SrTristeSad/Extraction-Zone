@@ -1,13 +1,14 @@
-# Extraction Zone — prototipo 0.10
+# Extraction Zone — prototipo 0.10.1
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
 ## Abrir
+Baixe o ZIP completo da branch main ou clone o repositorio. Nao ha instalador separado de modelos. Se estiver atualizando uma versao anterior a 0.10.1, extraia o novo ZIP sobre a pasta antiga com o Godot fechado (ou em uma nova pasta). O save em user:// nao e alterado.
 1. Extraia a pasta inteira do ZIP.
 2. No gerenciador de projetos do Godot 4, escolha Importar e selecione `project.godot`.
 3. Aguarde a importação dos arquivos glTF e pressione F6 na cena principal ou F5 para executar o projeto.
 
-Todos os modelos necessários já estão na pasta `assets/`, extraídos do Toon Shooter Game Kit fornecido. Nenhum pacote externo é necessário. A licença de redistribuição comercial deve ser confirmada pelo titular dos assets antes de publicar.
+Todos os 74 modelos agora fazem parte do repositorio, em `assets/`, extraidos do Toon Shooter Game Kit. Nenhum pacote externo é necessário. Os modelos sao CC0-1.0; veja assets/LICENSE.md e assets/manifest.json.
 
 ## Controles
 - WASD: movimento
@@ -40,12 +41,12 @@ Protótipo inicial: arma única com melhorias de dano, inventário de capacidade
 - Minimapa esquematico com jogador, estradas, postos e saidas; sem revelar inimigos.
 - Roda do mouse ajusta o zoom. Correr consome vigor, que se recupera ao andar ou parar.
 - Contagem de abates e resumo ao retornar. Save anterior continua compativel.
-- O diretorio assets/ fica local e nao deve ser enviado ao repositorio publico.
+- Nota historica: a partir da v0.10.1, assets/ faz parte do repositorio publico.
 
 Teste manual recomendado: inicie uma expedicao, verifique a roda do mouse, esgote o vigor, colete tres caixas, use qualquer uma das saidas, confira o bonus e reinicie o jogo para verificar o save. Em uma segunda expedicao, deixe o tempo acabar para conferir a perda do saque. Ainda nao houve execucao no motor neste ambiente.
 
 ### Atualizar no Windows
-Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente o codigo publico da branch main, faz backup local do codigo anterior e preserva `assets/` e o save. O atualizador nao se sobrescreve durante a execucao. Para uma instalacao nova, use o ZIP completo fornecido nesta conversa; o GitHub nao inclui os modelos.
+Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente o codigo publico da branch main, faz backup local do codigo anterior e preserva `assets/` e o save. O atualizador nao se sobrescreve durante a execucao. A partir da v0.10.1, baixe o ZIP completo do GitHub, que inclui os modelos.
 
 
 ## Versao 0.3
@@ -92,10 +93,10 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Teste unitario: `godot --headless --path . --script scripts/tests/workshop_test.gd`. Teste manual: comprar e equipar, conferir atributos, extrair e morrer com modulo, recuperar item do deposito, reiniciar e conferir save. Testes do motor ainda pendentes.
 
 ## Correcao 0.8.1 — modelos ausentes
-- A branch publica contem somente codigo. Se o projeto foi baixado do GitHub sem os assets, o erro de Structure_1.gltf (ou outro modelo) ocorre na tentativa de iniciar uma raid.
+- Antes da v0.10.1, a branch publica continha somente codigo. Se o projeto foi baixado do GitHub sem os assets, o erro de Structure_1.gltf (ou outro modelo) ocorre na tentativa de iniciar uma raid.
 - Extraia o pacote de reparo de assets fornecido na conversa na pasta que contem project.godot. Deve existir assets/Environment/glTF/Structure_1.gltf, alem de assets/Characters/glTF e assets/Guns/glTF. Nao coloque a pasta assets dentro de outra pasta assets. Abra o projeto no editor Godot 4 e aguarde a importacao.
 - A verificacao previa lista os 24 modelos utilizados pelo jogo e impede iniciar a raid se algum arquivo estiver ausente ou nao importado. Mostra um dialogo com diagnostico antes de debitar armas, colete ou modulos. Nao altera saves existentes nem substitui modelos por caixas.
-- Os modelos continuam fora do repositorio publico. Teste no Godot pendente neste ambiente.
+- Nota historica: a partir da v0.10.1, os modelos CC0 estao incluidos no repositorio. Teste no Godot pendente neste ambiente.
 
 ## Versao 0.9
 - Contrato sorteado por expedicao: extrair 3 caixas (75 cr), extrair 150 cr em saque (100 cr), ou eliminar 3 inimigos pessoalmente e extrair (120 cr). Objetivos opcionais; nao pagam em derrota. HUD e resumo refletem o contrato atual.
@@ -107,3 +108,7 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Aceleracao e frenagem na movimentacao; parada imediata para mochila/tratamento, orientacao na direcao do movimento durante corrida e animacoes Walk/Walk_Shoot/Run_Gun em vez de correr sempre. Reacao breve a dano com HitReact.
 - Reticula em tela durante a raid, branca normalmente e laranja quando o raycast atinge o cenario. Marcador de acerto e eliminacao, efeito de borda ao receber dano; cursor do sistema visivel na mochila e base. Camera inicial centralizada e acompanhamento suavizado independente da taxa de quadros da fisica. Sem novos modelos ou texturas.
 - Save e regras de economia mantidos. Verificacao de modelos da v0.8.1 preservada. Teste manual: alternar as tres armas, confirmar somente um mesh visivel e alinhado durante caminhada/corrida/tiro, abrir mochila, conferir cursor, mover diagonalmente, observar camera, acertar NPC e obstaculo. Ainda nao executado no Godot.
+
+## Versao 0.10.1 — integracao definitiva dos assets
+- Todos os 74 glTF originais versionados em assets/; correspondencia verificada com o ZIP fornecido. Licenca CC0-1.0, credito e manifesto de hashes Git em assets/.
+- Atualizador unico copia codigo e modelos, verifica hashes antes e depois da copia, e restaura backup em caso de falha. A versao antiga do .bat nao copia assets nem atualiza a si mesma: migre uma vez pelo ZIP completo do GitHub. Depois utilize o novo atualizar.bat. Teste Windows/Godot pendente.

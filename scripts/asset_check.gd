@@ -30,12 +30,10 @@ const REQUIRED := [
 static func problems() -> PackedStringArray:
 	var errors := PackedStringArray()
 	for path in REQUIRED:
-		if not FileAccess.file_exists(path):
-			errors.append("Arquivo ausente: "+path)
-		elif not ResourceLoader.exists(path,"PackedScene"):
-			errors.append("Modelo nao importado: "+path)
-		else:
-			var scene := ResourceLoader.load(path,"PackedScene") as PackedScene
-			if scene == null or not scene.can_instantiate():
-				errors.append("Modelo invalido: "+path)
+		if not ResourceLoader.exists(path,"PackedScene"):
+			errors.append(("Modelo nao importado: " if FileAccess.file_exists(path) else "Arquivo ausente: ")+path)
+			continue
+		var scene := ResourceLoader.load(path,"PackedScene") as PackedScene
+		if scene == null or not scene.can_instantiate():
+			errors.append("Modelo invalido: "+path)
 	return errors
