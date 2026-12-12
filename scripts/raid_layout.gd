@@ -307,19 +307,52 @@ const EXPANSION_ASSETS := ["res://assets/complementary/buildings/Models with Mat
 static func asset_path(asset: String) -> String:
 	return asset if asset.begins_with("res://") else "res://assets/Environment/glTF/"+asset+".gltf"
 
-static func expansion_ready() -> bool:
-	for path in EXPANSION_ASSETS:
-		if not ResourceLoader.exists(path,"PackedScene"):
+static func available_profiles() -> Array:
+	var available := [0,1,2,3]
+	for index in range(4,PROFILES.size()):
+		var ready := true
+		for kind in PROFILES[index].mix:
+			for entry in TEMPLATES[int(kind)].props:
+				var path := str(entry[0])
+				if path.begins_with("res://") and not ResourceLoader.exists(path,"PackedScene"):
+					ready = false
+		if ready:
+			available.append(index)
+	return available
+
+static func nature_ready() -> bool:
+	for index in range(EXPANSION_ASSETS.size()-2,EXPANSION_ASSETS.size()):
+		if not ResourceLoader.exists(EXPANSION_ASSETS[index],"PackedScene"):
 			return false
 	return true
+
+static func expansion_ready() -> bool:
+	return available_profiles().size() == PROFILES.size() and nature_ready()
+
+static func surface_at(plan: Dictionary, point: Vector3) -> String:
+	var widths: Array = plan.road_widths
+	if absf(point.x-float(plan.road_x)) <= float(widths[0])*0.5 or absf(point.z-float(plan.road_z)) <= float(widths[1])*0.5:
+		return "concrete" if str(plan.road) == "555c60" else "grass"
+	for sector in plan.sectors:
+		var center: Vector3 = sector.center
+		if absf(point.x-center.x)<=12.0 and absf(point.z-center.z)<=12.0:
+			return "grass" if str(sector.name) == "BOSQUE" else "concrete"
+	return "grass"
 
 static func local_point(center: Vector3, x: float, z: float, angle: float) -> Vector3:
 	return center + Vector3(x, 0, z).rotated(Vector3.UP, angle)
 
 static func build(seed_value: int, expansion: bool = false) -> Dictionary:
+	return build_for(seed_value,[0,1,2,3,4,5] if expansion else [0,1,2,3],-1,expansion)
+
+static func build_for(seed_value: int, available: Array, chosen: int = -1, nature: bool = false) -> Dictionary:
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value
-	var profile: Dictionary = PROFILES[random.randi_range(0, PROFILES.size()-1 if expansion else 3)]
+	var candidates: Array = available if not available.is_empty() else [0,1,2,3]
+	var index := int(candidates[random.randi_range(0,candidates.size()-1)])
+	if candidates.has(chosen):
+		index = chosen
+	var profile: Dictionary = PROFILES[index]
 	var kinds: Array = profile.mix.duplicate()
 	# Fisher-Yates with the local RNG, not the global random state.
 	for i in range(kinds.size()-1, 0, -1):
@@ -331,7 +364,8 @@ static func build(seed_value: int, expansion: bool = false) -> Dictionary:
 	plan["ground"] = profile.get("ground","777c62")
 	plan["road"] = profile.get("road","555c60")
 	plan["road_widths"] = profile.get("road_widths",[11,9])
-	plan["expansion"] = expansion
+	plan["profile_index"] = index
+	plan["expansion"] = index >= 4 or nature
 	var idx := 0
 	for sx in [-1,1]:
 		for sz in [-1,1]:
@@ -371,7 +405,7 @@ static func build(seed_value: int, expansion: bool = false) -> Dictionary:
 				break
 		if clear:
 			var tree_asset := "Tree_"+str(random.randi_range(1,4))
-			if expansion and random.randf() < 0.65:
+			if nature and random.randf() < 0.65:
 				tree_asset = EXPANSION_ASSETS[EXPANSION_ASSETS.size()-1-random.randi_range(0,1)]
 			plan.trees.append({"asset":tree_asset,"position":point,"angle":random.randf_range(0,TAU)})
 	return plan

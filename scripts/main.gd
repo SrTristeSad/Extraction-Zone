@@ -9,11 +9,16 @@ const Workshop = preload("res://scripts/workshop.gd")
 const AssetCheck = preload("res://scripts/asset_check.gd")
 const RaidDirector = preload("res://scripts/raid_director.gd")
 const CombatFeedback = preload("res://scripts/combat_feedback.gd")
+const RaidAudio = preload("res://scripts/raid_audio.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
 var world: Node3D
 var raid_layout: Dictionary = {}
+var region_choice: OptionButton
+var region_info: Label
+var sound_choice: CheckButton
+var raid_audio: RaidAudio
 var zone_label: Label
 var player: Actor
 var camera: Camera3D
@@ -156,6 +161,10 @@ func prop(asset: String, pos: Vector3, angle: float = 0.0, size: Vector3 = Vecto
 	node.rotation.y = angle
 	if size != Vector3.ZERO:
 		var body := StaticBody3D.new()
+		if asset.begins_with("Container") or asset in ["Tank","GasTank","WaterTank_Floor","Debris_BrokenCar"]:
+			body.set_meta("impact_sound","impactMetal_light")
+		elif asset.begins_with("Tree"):
+			body.set_meta("impact_sound","impactWood_light")
 		node.add_child(body)
 		var cs := CollisionShape3D.new()
 		var b := BoxShape3D.new()
@@ -194,9 +203,11 @@ func expanded_prop(asset: String, pos: Vector3, angle: float, footprint: Vector3
 			factor = minf(factor,minf(footprint.x/maxf(bounds.size.x,0.01),footprint.z/maxf(bounds.size.z,0.01)))
 		var center := bounds.get_center()
 		model.scale *= factor
-		model.position -= Vector3(center.x,bounds.position.y,center.z)*factor
+		model.position = (model.position-Vector3(center.x,bounds.position.y,center.z))*factor
 		var collider_size := footprint if is_tree else bounds.size*factor
 		var body := StaticBody3D.new()
+		if is_tree:
+			body.set_meta("impact_sound","impactWood_light")
 		root.add_child(body)
 		var cs := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
@@ -324,7 +335,9 @@ func start_raid() -> void:
 	if not errors.is_empty():
 		show_asset_errors(errors)
 		return
-	var candidate := RaidLayout.build(rng.randi(),RaidLayout.expansion_ready())
+	var available := RaidLayout.available_profiles()
+	var chosen := region_choice.get_selected_id()-1
+	var candidate := RaidLayout.build_for(rng.randi(),available,chosen,RaidLayout.nature_ready())
 	var scenery_paths := PackedStringArray()
 	for entry in candidate.props + candidate.trees:
 		var path := RaidLayout.asset_path(str(entry.asset))
@@ -385,6 +398,9 @@ func start_raid() -> void:
 	previous.clear()
 	player = spawn_actor(raid_layout.spawn, false)
 	player.set_weapon(str(weapon().model))
+	raid_audio = RaidAudio.new()
+	raid_audio.enabled = sound_choice.button_pressed
+	world.add_child(raid_audio)
 	camera_center = player.position
 	camera.position = camera_center+CAMERA_OFFSET
 	player_shot_time = 0.0
@@ -623,7 +639,9 @@ func _physics_process(delta: float) -> void:
 	if sprint:
 		player.face(player.position+movement)
 	var show_shoot := firing and (fire_time <= 0.0 or player_shot_time > 0.0)
+	var previous_position := player.position
 	player.move_actor(movement,(7.0 if sprint else 4.7)*medical.speed_factor(),show_shoot,sprint,inventory_open or treating)
+	raid_audio.footstep(previous_position,player.position,sprint,RaidLayout.surface_at(raid_layout,player.position))
 	if reload_time > 0:
 		reload_time -= delta
 		if reload_time <= 0:
@@ -742,6 +760,8 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 	if not hit.is_empty():
 		end = hit.position
 		var victim = hit.collider
+		if victim is StaticBody3D:
+			raid_audio.effect(str(victim.get_meta("impact_sound","impactGeneric_light")),end,player.position,-12.0)
 		if victim is Actor and victim != shooter and not victim.dead:
 			if victim == player and armor > 0:
 				var absorbed := mini(armor,ceili(damage * 0.5))
@@ -752,6 +772,7 @@ func shoot(shooter: Actor, target: Vector3, damage: int, distance: float) -> voi
 				medical.hit(damage,rng.randf(),rng.randf())
 				if interrupted:
 					announce("Tratamento interrompido por dano.")
+			raid_audio.effect("impactSoft_medium",end,player.position,-9.0)
 			victim.health -= damage
 			if damage > 0:
 				victim.react_hit()
@@ -848,6 +869,7 @@ func collect_nearby() -> void:
 	if entry.node == cache_marker:
 		cache_marker = null
 		event_status = "Carga rara recolhida."
+	raid_audio.effect("impactWood_light",player.position,player.position,-17.0)
 	entry.node.queue_free()
 	loot.remove_at(best)
 	refresh_inventory()
@@ -1112,7 +1134,8 @@ func show_base() -> void:
 	map_display.hide()
 	stamina_bar.hide()
 	base_info.text = "%s\n\nCreditos: %d   |   Valor extraido historico: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
-	base_info.text += "\nMapas: "+("6 regioes (expansao ativa)" if RaidLayout.expansion_ready() else "4 regioes (pacote complementar opcional)")
+	refresh_regions()
+	base_info.text += "\nMapas disponiveis: %d/%d" % [RaidLayout.available_profiles().size(),RaidLayout.PROFILES.size()]
 	buy_button.text = "Melhorar arma — %d creditos" % (100+upgrade*80) if upgrade < 4 else "Arma no nivel maximo"
 	buy_button.disabled = bank < 100+upgrade*80 or upgrade >= 4
 	for idx in range(WEAPONS.size()):
@@ -1121,6 +1144,33 @@ func show_base() -> void:
 	module_choice.select(workshop.selected)
 	refresh_loadout()
 	refresh_depot()
+
+func refresh_regions() -> void:
+	var previous_id := region_choice.get_selected_id()
+	region_choice.clear()
+	region_choice.add_item("Regiao aleatoria",0)
+	# IDs are profile index + 1: OptionButton uses nonnegative IDs.
+	var available := RaidLayout.available_profiles()
+	var selected_index := 0
+	for i in range(RaidLayout.PROFILES.size()):
+		var ready := available.has(i)
+		region_choice.add_item(str(RaidLayout.PROFILES[i].name) + ("" if ready else " (assets ausentes)"),i+1)
+		var item_index := region_choice.item_count-1
+		region_choice.set_item_disabled(item_index,not ready)
+		if ready and previous_id == i+1:
+			selected_index = item_index
+	region_choice.select(selected_index)
+	sound_choice.disabled = not RaidAudio.has_pack()
+	sound_choice.text = "Efeitos sonoros" if not sound_choice.disabled else "Audio Kenney nao instalado"
+	update_region_info()
+
+func update_region_info() -> void:
+	var index := region_choice.get_selected_id()-1
+	if index < 0:
+		region_info.text = "Sorteia uma das regioes disponiveis. Seed nova a cada raid."
+	else:
+		var profile: Dictionary = RaidLayout.PROFILES[index]
+		region_info.text = "%d NPCs iniciais | 12 caixas | 2 extracoes | 10 minutos" % int(profile.enemies)
 
 func update_hud() -> void:
 	hud.show()
@@ -1294,7 +1344,7 @@ func make_ui() -> void:
 	column.custom_minimum_size.x = 475
 	columns.add_child(column)
 	base_title = Label.new()
-	base_title.text = "EXTRACTION ZONE 0.11"
+	base_title.text = "EXTRACTION ZONE 0.12"
 	base_title.add_theme_font_size_override("font_size",38)
 	base_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(base_title)
@@ -1307,6 +1357,16 @@ func make_ui() -> void:
 	base_info.add_theme_font_size_override("font_size",18)
 	base_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(base_info)
+	region_choice = OptionButton.new()
+	column.add_child(region_choice)
+	region_choice.item_selected.connect(func(_index): update_region_info())
+	region_info = Label.new()
+	region_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	region_info.add_theme_font_size_override("font_size",14)
+	column.add_child(region_info)
+	sound_choice = CheckButton.new()
+	sound_choice.button_pressed = true
+	column.add_child(sound_choice)
 	start_button = Button.new()
 	start_button.text = "INICIAR EXPEDICAO"
 	start_button.custom_minimum_size.y = 48

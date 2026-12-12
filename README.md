@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.11
+# Extraction Zone — prototipo 0.12
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -117,3 +117,8 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Quatro perfis base (terminal, perimetro militar, industria e bosque), todos usando os modelos CC0 ja versionados. Bosque inclui setores arborizados, estradas de terra mais estreitas e mais arvores. Minimap acompanha cores, larguras e vegetacao.
 - Expansao opcional: bairro abandonado e ruinas, mais arvores de natureza. Para ativar, extraia `Extraction-Zone-assets-v011.zip` na raiz do projeto (pasta assets/complementary) e aguarde a importacao no Godot. Os modelos complementares nao estao publicados neste commit. O jogo so sorteia os perfis extras se todos os modelos requeridos estiverem importados; nao usa caixas de substituicao. O menu indica o estado. Modelos FBX sao ajustados por escala uniforme ao espaco reservado; construcoes possuem colisores solidos, sem interiores jogaveis nesta versao.
 - Antes de debitar equipamento, valida os modelos planejados para a raid. Economia, controles, save v5, combate e IA existentes preservados. Teste de layout ampliado para 200 seeds. Testes Godot e materiais FBX ainda precisam ser executados no editor.
+
+## Versao 0.12 — selecao de regioes e audio
+- Posto de comando permite selecionar a regiao ou deixar aleatoria; informa inimigos iniciais, caixas, extracoes e duracao. Bairro e ruinas sao habilitados independentemente conforme os modelos importados; natureza complementar funciona independentemente dos outros pacotes. Sem alteracao do save.
+- Audio opcional baseado nos arquivos originais CC0 Kenney Impact Sounds do pacote complementar, em `assets/complementary/impact_sounds/Audio/`. Passos do jogador dependem da distancia efetivamente percorrida e da superficie; impactos variam entre metal, madeira, generico e personagens. Coleta tem efeito proprio; 12 vozes simultaneas no maximo, volume por distancia, variacao de pitch. Sem audio inventado quando o pacote nao esta instalado. O pacote nao contem disparos: som de disparo ainda pendente. Toggle de audio no posto de comando, sem persistencia nesta versao.
+- Corrigida centralizacao de modelos externos com origem deslocada. Caminhos conferidos contra o ZIP complementar; arquivos glTF e dependencias externas conferidos. Binarios complementares continuam fora do repositorio; extraia o ZIP na raiz e importe no Godot. Os testes foram ampliados, mas nao executados no motor neste ambiente.
