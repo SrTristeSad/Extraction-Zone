@@ -122,6 +122,31 @@ func steer(game, actor: Actor, target: Vector3, delta: float) -> Vector3:
 	actor.ai_block_time = 0.55 if best != Vector3.ZERO else 0.0
 	return best
 
+# A* handles static scenery; existing corridor checks handle moving actors.
+func navigate(game, actor: Actor, target: Vector3, delta: float) -> Vector3:
+	var difference := target-actor.position
+	difference.y = 0.0
+	if difference.length_squared() < 0.36:
+		actor.ai_route.clear()
+		return Vector3.ZERO
+	actor.ai_route_timer -= delta
+	if actor.ai_route_timer <= 0.0 or actor.ai_route_goal.distance_squared_to(target) > 4.0:
+		actor.ai_route = game.navigation.route(actor.position,target)
+		actor.ai_route_goal = target
+		actor.ai_route_timer = 0.8 + float(actor.get_instance_id()%7)*0.035
+	while not actor.ai_route.is_empty():
+		var offset := actor.ai_route[0]-actor.position
+		offset.y = 0.0
+		if offset.length_squared() > 0.35:
+			break
+		actor.ai_route.remove_at(0)
+	if not actor.ai_route.is_empty():
+		var waypoint := actor.ai_route[0]
+		return steer(game,actor,waypoint,delta)
+	if game.navigation.cell(actor.position) == game.navigation.cell(target):
+		return steer(game,actor,target,delta)
+	return Vector3.ZERO
+
 func tick(game, actor: Actor, delta: float) -> void:
 	actor.cooldown -= delta
 	actor.alert = maxf(0.0,actor.alert-delta)
@@ -192,12 +217,22 @@ func tick(game, actor: Actor, delta: float) -> void:
 	else:
 		actor.ai_cover_valid = false
 		actor.ai_state = "PATROL"
-		if actor.position.distance_squared_to(actor.patrol) < 1.1:
-			actor.patrol = actor.origin+Vector3(game.rng.randf_range(-6.0,6.0),0,game.rng.randf_range(-6.0,6.0))
-		target = actor.patrol
+		if actor.position.distance_squared_to(actor.patrol) < 1.1 or (actor.ai_route.is_empty() and actor.ai_route_timer > 0.0):
+			actor.ai_patrol_wait += delta
+			target = actor.position
+			if actor.ai_patrol_wait >= 1.2:
+				var next := actor.origin+Vector3(game.rng.randf_range(-6.0,6.0),0,game.rng.randf_range(-6.0,6.0))
+				var candidate: Vector2i = game.navigation.closest_open(next)
+				actor.patrol = Vector3(candidate.x,0,candidate.y)
+				actor.ai_patrol_wait = 0.0
+				actor.ai_route_timer = 0.0
+				target = actor.patrol
+		else:
+			actor.ai_patrol_wait = 0.0
+			target = actor.patrol
 	target.x = clampf(target.x,-42.0,42.0)
 	target.z = clampf(target.z,-42.0,42.0)
-	var direction := steer(game,actor,target,delta)
+	var direction := navigate(game,actor,target,delta)
 	if visible:
 		actor.face(opponent.position)
 	elif direction.length_squared() > 0.01:

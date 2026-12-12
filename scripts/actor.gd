@@ -28,6 +28,10 @@ var ai_cover_valid := false
 var ai_cover_time := 0.0
 var ai_block_time := 0.0
 var ai_detour := Vector3.ZERO
+var ai_route := PackedVector3Array()
+var ai_route_goal := Vector3.INF
+var ai_route_timer := 0.0
+var ai_patrol_wait := 0.0
 var faction_marker: MeshInstance3D
 
 func set_faction_marker() -> void:

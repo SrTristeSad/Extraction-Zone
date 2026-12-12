@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.13
+# Extraction Zone — prototipo 0.14
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -129,3 +129,7 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - Aceleracao e frenagem do jogador mais rapidas. Animacoes de movimento usam deslocamento real, inclusive diante de obstaculos; menor blend. Recarga usa clipe original se o modelo o oferecer; sem clipe nao inventa animacao.
 - NPCs verificam tres linhas para desviar, considerando a largura do corpo; mais alternativas de direcao. Ainda nao e navegacao global por NavMesh.
 - Testes manuais necessarios: mirar em alvos nas quatro direcoes, conferir tiros contra parede, recarregar parado e andando, observar NPC passando por canto estreito e andar contra obstaculo. Nao executado no Godot neste ambiente.
+
+## Versao 0.14 — navegacao de NPCs
+- Grade A* de 87 por 87 celulas, reconstruida por expedicao com as dimensoes planejadas de props e troncos, margem de 0,55m e diagonais sem cortar cantos. Rotas recalculadas aproximadamente a cada 0,8s ou quando o destino muda; desvio local continua tratando personagens e colisoes reais. NPCs pausam entre patrulhas. Nao altera visao, memoria, combate ou saves.
+- Teste `godot --headless --path . --script scripts/tests/navigation_test.gd` verifica desvio de parede e conectividade em 48 layouts. Grade usa footprints conservadores, nao NavMesh nem interior de predios. Testes do motor ainda pendentes.

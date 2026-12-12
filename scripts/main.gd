@@ -4,6 +4,7 @@ const Actor = preload("res://scripts/actor.gd")
 const RaidMap = preload("res://scripts/raid_map.gd")
 const RaidLayout = preload("res://scripts/raid_layout.gd")
 const EnemyAI = preload("res://scripts/enemy_ai.gd")
+const RaidNavigation = preload("res://scripts/raid_navigation.gd")
 const Medical = preload("res://scripts/medical.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const AssetCheck = preload("res://scripts/asset_check.gd")
@@ -108,6 +109,7 @@ var contract_crates := 0
 var kills := 0
 var faction_kills := 0
 var enemy_ai := EnemyAI.new()
+var navigation := RaidNavigation.new()
 var contract_label: Label
 var map_display: RaidMap
 var zoom_target := 18.0
@@ -370,6 +372,7 @@ func start_raid() -> void:
 	overlay.hide()
 	raid_layout = candidate
 	make_world()
+	navigation.build(raid_layout)
 	enemies.clear()
 	loot.clear()
 	ammo = int(weapon().mag)
@@ -1347,7 +1350,7 @@ func make_ui() -> void:
 	column.custom_minimum_size.x = 475
 	columns.add_child(column)
 	base_title = Label.new()
-	base_title.text = "EXTRACTION ZONE 0.13"
+	base_title.text = "EXTRACTION ZONE 0.14"
 	base_title.add_theme_font_size_override("font_size",38)
 	base_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(base_title)
