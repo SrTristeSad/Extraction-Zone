@@ -148,7 +148,9 @@ func solid_box(pos: Vector3, size: Vector3, color: Color) -> void:
 	box_mesh(body, Vector3.ZERO, size, color)
 
 func prop(asset: String, pos: Vector3, angle: float = 0.0, size: Vector3 = Vector3.ZERO) -> Node3D:
-	var node: Node3D = load("res://assets/Environment/glTF/" + asset + ".gltf").instantiate()
+	if asset.begins_with("res://"):
+		return expanded_prop(asset,pos,angle,size)
+	var node: Node3D = load(RaidLayout.asset_path(asset)).instantiate()
 	world.add_child(node)
 	node.position = pos
 	node.rotation.y = angle
@@ -162,6 +164,49 @@ func prop(asset: String, pos: Vector3, angle: float = 0.0, size: Vector3 = Vecto
 		body.add_child(cs)
 		cs.position.y = size.y * 0.5
 	return node
+
+# Fit imported scenery to its reserved footprint without stretching geometry.
+func expanded_prop(asset: String, pos: Vector3, angle: float, footprint: Vector3) -> Node3D:
+	var root := Node3D.new()
+	world.add_child(root)
+	var model: Node3D = (load(asset) as PackedScene).instantiate()
+	root.add_child(model)
+	var bounds := AABB()
+	var found := false
+	for child in model.find_children("*","MeshInstance3D",true,false):
+		var mesh := child as MeshInstance3D
+		if mesh.mesh == null:
+			continue
+		var local := root.global_transform.affine_inverse()*mesh.global_transform
+		var box: AABB = local * mesh.get_aabb()
+		bounds = bounds.merge(box) if found else box
+		found = true
+	if model is MeshInstance3D:
+		var mesh := model as MeshInstance3D
+		if mesh.mesh != null:
+			var box: AABB = (root.global_transform.affine_inverse()*mesh.global_transform)*mesh.get_aabb()
+			bounds = bounds.merge(box) if found else box
+			found = true
+	if found and footprint != Vector3.ZERO:
+		var is_tree := asset.contains("/nature/")
+		var factor := footprint.y/maxf(bounds.size.y,0.01)
+		if not is_tree:
+			factor = minf(factor,minf(footprint.x/maxf(bounds.size.x,0.01),footprint.z/maxf(bounds.size.z,0.01)))
+		var center := bounds.get_center()
+		model.scale *= factor
+		model.position -= Vector3(center.x,bounds.position.y,center.z)*factor
+		var collider_size := footprint if is_tree else bounds.size*factor
+		var body := StaticBody3D.new()
+		root.add_child(body)
+		var cs := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(maxf(collider_size.x,0.05),maxf(collider_size.y,0.05),maxf(collider_size.z,0.05))
+		cs.shape = shape
+		cs.position.y = shape.size.y*0.5
+		body.add_child(cs)
+	root.position = pos
+	root.rotation.y = angle
+	return root
 
 func make_world() -> void:
 	if is_instance_valid(world):
@@ -182,12 +227,16 @@ func make_world() -> void:
 	sun.light_energy = 1.3
 	sun.shadow_enabled = true
 	world.add_child(sun)
-	solid_box(Vector3(0,-0.2,0), Vector3(94,0.4,94), Color("777c62"))
+	solid_box(Vector3(0,-0.2,0), Vector3(94,0.4,94), Color(str(raid_layout.ground)))
 	var road_x := float(raid_layout.road_x)
 	var road_z := float(raid_layout.road_z)
-	box_mesh(world, Vector3(road_x,0.015,0), Vector3(11,0.025,88), Color("555c60"))
-	box_mesh(world, Vector3(0,0.02,road_z), Vector3(88,0.025,9), Color("555c60"))
+	var widths: Array = raid_layout.road_widths
+	var road_color := Color(str(raid_layout.road))
+	box_mesh(world, Vector3(road_x,0.015,0), Vector3(float(widths[0]),0.025,88), road_color)
+	box_mesh(world, Vector3(0,0.02,road_z), Vector3(88,0.025,float(widths[1])), road_color)
 	for i in range(-8,9):
+		if road_color != Color("555c60"):
+			break
 		if absf(float(i)*5.0-road_z) > 5.0:
 			box_mesh(world, Vector3(road_x,0.04,i*5), Vector3(0.16,0.02,2.4), Color("c4bda3"))
 		if absf(float(i)*5.0-road_x) > 6.0:
@@ -275,6 +324,22 @@ func start_raid() -> void:
 	if not errors.is_empty():
 		show_asset_errors(errors)
 		return
+	var candidate := RaidLayout.build(rng.randi(),RaidLayout.expansion_ready())
+	var scenery_paths := PackedStringArray()
+	for entry in candidate.props + candidate.trees:
+		var path := RaidLayout.asset_path(str(entry.asset))
+		if not scenery_paths.has(path):
+			scenery_paths.append(path)
+	for path in scenery_paths:
+		if not ResourceLoader.exists(path,"PackedScene"):
+			errors.append("Cenario nao importado: "+path)
+		else:
+			var scene := ResourceLoader.load(path,"PackedScene") as PackedScene
+			if scene == null or not scene.can_instantiate():
+				errors.append("Cenario invalido: "+path)
+	if not errors.is_empty():
+		show_asset_errors(errors)
+		return
 	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
 		weapon_index = 0
 	if weapon_index != 0:
@@ -288,7 +353,7 @@ func start_raid() -> void:
 	save_game()
 	mode = "raid"
 	overlay.hide()
-	raid_layout = RaidLayout.build(rng.randi())
+	raid_layout = candidate
 	make_world()
 	enemies.clear()
 	loot.clear()
@@ -1047,6 +1112,7 @@ func show_base() -> void:
 	map_display.hide()
 	stamina_bar.hide()
 	base_info.text = "%s\n\nCreditos: %d   |   Valor extraido historico: %d\nExpedicoes: %d   |   Extracoes: %d\nArma: nivel %d" % [result,bank,stash,raids,wins,upgrade+1]
+	base_info.text += "\nMapas: "+("6 regioes (expansao ativa)" if RaidLayout.expansion_ready() else "4 regioes (pacote complementar opcional)")
 	buy_button.text = "Melhorar arma — %d creditos" % (100+upgrade*80) if upgrade < 4 else "Arma no nivel maximo"
 	buy_button.disabled = bank < 100+upgrade*80 or upgrade >= 4
 	for idx in range(WEAPONS.size()):
@@ -1228,7 +1294,7 @@ func make_ui() -> void:
 	column.custom_minimum_size.x = 475
 	columns.add_child(column)
 	base_title = Label.new()
-	base_title.text = "EXTRACTION ZONE"
+	base_title.text = "EXTRACTION ZONE 0.11"
 	base_title.add_theme_font_size_override("font_size",38)
 	base_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(base_title)

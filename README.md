@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.10.1
+# Extraction Zone — prototipo 0.11
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -112,3 +112,8 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 ## Versao 0.10.1 — integracao definitiva dos assets
 - Todos os 74 glTF originais versionados em assets/; correspondencia verificada com o ZIP fornecido. Licenca CC0-1.0, credito e manifesto de hashes Git em assets/.
 - Atualizador unico copia codigo e modelos, verifica hashes antes e depois da copia, e restaura backup em caso de falha. A versao antiga do .bat nao copia assets nem atualiza a si mesma: migre uma vez pelo ZIP completo do GitHub. Depois utilize o novo atualizar.bat. Teste Windows/Godot pendente.
+
+## Versao 0.11 — ambientes distintos
+- Quatro perfis base (terminal, perimetro militar, industria e bosque), todos usando os modelos CC0 ja versionados. Bosque inclui setores arborizados, estradas de terra mais estreitas e mais arvores. Minimap acompanha cores, larguras e vegetacao.
+- Expansao opcional: bairro abandonado e ruinas, mais arvores de natureza. Para ativar, extraia `Extraction-Zone-assets-v011.zip` na raiz do projeto (pasta assets/complementary) e aguarde a importacao no Godot. Os modelos complementares nao estao publicados neste commit. O jogo so sorteia os perfis extras se todos os modelos requeridos estiverem importados; nao usa caixas de substituicao. O menu indica o estado. Modelos FBX sao ajustados por escala uniforme ao espaco reservado; construcoes possuem colisores solidos, sem interiores jogaveis nesta versao.
+- Antes de debitar equipamento, valida os modelos planejados para a raid. Economia, controles, save v5, combate e IA existentes preservados. Teste de layout ampliado para 200 seeds. Testes Godot e materiais FBX ainda precisam ser executados no editor.

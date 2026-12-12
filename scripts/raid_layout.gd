@@ -259,7 +259,10 @@ const TEMPLATES := [
         0
       ]
     ]
-  }
+  },
+  {"title":"BOSQUE","color":"65794f","reward":[18,40],"props":[["Tree_1",-7,-7,0,0.8,3,0.8],["Tree_2",7,-6,0,0.8,3,0.8],["Tree_3",-8,0,0,0.8,3,0.8],["Tree_4",8,1,0,0.8,3,0.8],["Tree_2",-7,7,0,0.8,3,0.8],["Tree_1",7,8,0,0.8,3,0.8],["SackTrench",5,5,1,3.4,1.3,1],["Pallet",-5,-3,0,0,0,0]]},
+  {"title":"BAIRRO ABANDONADO","color":"96918a","reward":[28,60],"props":[["res://assets/complementary/buildings/Models with Materials/FBX/1Story_GableRoof_Mat.fbx",-7,-6,0,8,5,7],["res://assets/complementary/buildings/Models with Materials/FBX/2Story_Mat.fbx",7,-6,2,8,8,7],["res://assets/complementary/buildings/Models with Materials/FBX/1Story_Mat.fbx",-7,5,0,8,5,6],["Debris_BrokenCar",7,5,1,2.7,1.8,5.5],["TrashContainer",7,9,0,0,0,0]]},
+  {"title":"RUINAS","color":"8b8068","reward":[25,52],"props":[["res://assets/complementary/ruins/FBX/Wall_Broken.fbx",-7,-6,0,7,3.5,1.5],["res://assets/complementary/ruins/FBX/Wall_Overgrown.fbx",7,-6,1,7,3.5,1.5],["res://assets/complementary/ruins/FBX/Wall_Half.fbx",-7,4,1,5,2.5,1.5],["res://assets/complementary/ruins/FBX/Wall_Double_Broken.fbx",7,4,0,7,3.5,1.5],["Debris_Pile",-7,8,0,0,0,0],["Pallet",7,8,0,0,0,0]]}
 ]
 const PROFILES := [
   {
@@ -294,16 +297,29 @@ const PROFILES := [
     ],
     "enemies": 8,
     "trees": 18
-  }
+  },
+  {"name":"Bosque de fronteira","mix":[4,4,4,1],"enemies":6,"trees":26,"ground":"62754d","road":"847960","road_widths":[7,6]},
+  {"name":"Bairro abandonado","mix":[5,5,5,2],"enemies":8,"trees":8,"ground":"898b78","road":"555c60","road_widths":[11,9]},
+  {"name":"Ruinas esquecidas","mix":[6,6,4,6],"enemies":8,"trees":20,"ground":"81745d","road":"82745f","road_widths":[7,6]}
 ]
+const EXPANSION_ASSETS := ["res://assets/complementary/buildings/Models with Materials/FBX/1Story_GableRoof_Mat.fbx","res://assets/complementary/buildings/Models with Materials/FBX/2Story_Mat.fbx","res://assets/complementary/buildings/Models with Materials/FBX/1Story_Mat.fbx","res://assets/complementary/ruins/FBX/Wall_Broken.fbx","res://assets/complementary/ruins/FBX/Wall_Overgrown.fbx","res://assets/complementary/ruins/FBX/Wall_Half.fbx","res://assets/complementary/ruins/FBX/Wall_Double_Broken.fbx","res://assets/complementary/nature/glTF/BirchTree_1.gltf","res://assets/complementary/nature/glTF/MapleTree_1.gltf"]
+
+static func asset_path(asset: String) -> String:
+	return asset if asset.begins_with("res://") else "res://assets/Environment/glTF/"+asset+".gltf"
+
+static func expansion_ready() -> bool:
+	for path in EXPANSION_ASSETS:
+		if not ResourceLoader.exists(path,"PackedScene"):
+			return false
+	return true
 
 static func local_point(center: Vector3, x: float, z: float, angle: float) -> Vector3:
 	return center + Vector3(x, 0, z).rotated(Vector3.UP, angle)
 
-static func build(seed_value: int) -> Dictionary:
+static func build(seed_value: int, expansion: bool = false) -> Dictionary:
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value
-	var profile: Dictionary = PROFILES[random.randi_range(0, PROFILES.size()-1)]
+	var profile: Dictionary = PROFILES[random.randi_range(0, PROFILES.size()-1 if expansion else 3)]
 	var kinds: Array = profile.mix.duplicate()
 	# Fisher-Yates with the local RNG, not the global random state.
 	for i in range(kinds.size()-1, 0, -1):
@@ -312,6 +328,10 @@ static func build(seed_value: int) -> Dictionary:
 		kinds[i] = kinds[j]
 		kinds[j] = old
 	var plan := {"seed": seed_value, "name": profile.name, "road_x": random.randf_range(-2.0,2.0), "road_z": random.randf_range(-2.0,2.0), "sectors": [], "props": [], "crates": [], "health": [], "enemies": [], "trees": [], "spawn": SPAWN, "exits": [EAST_EXIT, WEST_EXIT]}
+	plan["ground"] = profile.get("ground","777c62")
+	plan["road"] = profile.get("road","555c60")
+	plan["road_widths"] = profile.get("road_widths",[11,9])
+	plan["expansion"] = expansion
 	var idx := 0
 	for sx in [-1,1]:
 		for sz in [-1,1]:
@@ -346,9 +366,12 @@ static func build(seed_value: int) -> Dictionary:
 			continue
 		var clear := true
 		for other in plan.trees:
-			if point.distance_to(other.position) < 4.0:
+			if point.distance_to(other.position) < (3.0 if int(profile.trees) > 20 else 4.0):
 				clear = false
 				break
 		if clear:
-			plan.trees.append({"asset":"Tree_"+str(random.randi_range(1,4)),"position":point,"angle":random.randf_range(0,TAU)})
+			var tree_asset := "Tree_"+str(random.randi_range(1,4))
+			if expansion and random.randf() < 0.65:
+				tree_asset = EXPANSION_ASSETS[EXPANSION_ASSETS.size()-1-random.randi_range(0,1)]
+			plan.trees.append({"asset":tree_asset,"position":point,"angle":random.randf_range(0,TAU)})
 	return plan
