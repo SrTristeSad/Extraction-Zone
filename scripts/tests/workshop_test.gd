@@ -1,0 +1,32 @@
+extends SceneTree
+const Workshop = preload("res://scripts/workshop.gd")
+
+func _initialize() -> void:
+	var w := Workshop.new()
+	var base := {"mag":24,"reload":1.25,"damage":24}
+	var checks: Array[bool] = []
+	checks.append(w.available(0) and not w.available(1))
+	checks.append(w.buy(1,89) == 0)
+	checks.append(w.buy(1,90) == 90 and w.stock[1] == 1 and w.selected == 1)
+	checks.append(w.configure(base,1).mag == 32 and base.mag == 24)
+	checks.append(is_equal_approx(float(w.configure(base,2).reload),0.9375))
+	checks.append(w.configure(base,3).damage == 30)
+	checks.append(w.configure(base,0) == base)
+	checks.append(w.deploy() == 1 and w.stock[1] == 0)
+	w.settle(true)
+	checks.append(w.stock[1] == 1 and w.deployed == 0)
+	checks.append(w.deploy() == 1)
+	w.settle(false)
+	checks.append(w.stock[1] == 0 and w.selected == 0)
+	checks.append(w.recover(2) and w.stock[2] == 1)
+	checks.append(not w.recover(0) and not w.recover(99))
+	checks.append(w.module_loot(2).module_index == 2 and w.module_loot(99).is_empty())
+	w.load_data({"module_stock":[0,3,2,0],"module_selected":2})
+	checks.append(w.stock[1] == 3 and w.selected == 2)
+	w.load_data({"module_stock":[0,0,0,0],"module_selected":2})
+	checks.append(w.selected == 0)
+	w.load_data({})
+	checks.append(w.stock == [0,0,0,0] and w.selected == 0)
+	var failures := checks.count(false)
+	print("Workshop checks: ",checks.size(),"; failures: ",failures)
+	quit(0 if failures == 0 else 1)

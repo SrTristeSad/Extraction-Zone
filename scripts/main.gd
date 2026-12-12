@@ -5,6 +5,7 @@ const RaidMap = preload("res://scripts/raid_map.gd")
 const RaidLayout = preload("res://scripts/raid_layout.gd")
 const EnemyAI = preload("res://scripts/enemy_ai.gd")
 const Medical = preload("res://scripts/medical.gd")
+const Workshop = preload("res://scripts/workshop.gd")
 const SAVE = "user://extraction_zone.json"
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
@@ -32,6 +33,12 @@ const WEAPONS := [
 var inventory: Array[Dictionary] = []
 var bag := 0
 var weapon_index := 0
+var workshop := Workshop.new()
+var raid_weapon: Dictionary = {}
+var module_choice: OptionButton
+var module_info: Label
+var module_buy: Button
+var module_equip: Button
 const DEPOT_LIMIT := 32
 var depot: Array[Dictionary] = []
 var weapon_stock: Array[int] = [0,0,0]
@@ -231,7 +238,9 @@ func spawn_actor(pos: Vector3, hostile: bool) -> Actor:
 	return actor
 
 func weapon() -> Dictionary:
-	return WEAPONS[weapon_index]
+	if mode == "raid" and not raid_weapon.is_empty():
+		return raid_weapon
+	return workshop.configure(WEAPONS[weapon_index],workshop.selected)
 
 func start_raid() -> void:
 	if mode != "base":
@@ -243,6 +252,8 @@ func start_raid() -> void:
 	armor = armor_condition if armor_enabled else 0
 	if armor_enabled:
 		armor_condition = 0
+	workshop.deploy()
+	raid_weapon = workshop.configure(WEAPONS[weapon_index],workshop.deployed)
 	# Debit equipment before entry so closing the game cannot undo a loss.
 	save_game()
 	mode = "raid"
@@ -298,6 +309,11 @@ func start_raid() -> void:
 		var crate_value := int(crate.value)
 		var contents := str(CRATE_CONTENTS[rng.randi_range(0,CRATE_CONTENTS.size()-1)])
 		spawn_loot(crate.position,crate_value,"Crate",{"kind":"Crate","value":crate_value,"name":contents,"model":"Crate"})
+	# One additional workshop item per expedition, offset from a supply crate.
+	if not raid_layout.crates.is_empty():
+		var source: Dictionary = raid_layout.crates[rng.randi_range(0,raid_layout.crates.size()-1)]
+		var module_data := workshop.module_loot(rng.randi_range(1,Workshop.MODULES.size()-1))
+		spawn_loot(source.position+Vector3(0.9,0,0.7),int(module_data.value),"Module",module_data)
 	var medical_kinds := ["Health","Bandage","Splint"]
 	for i in range(raid_layout.health.size()):
 		spawn_loot(raid_layout.health[i],0,medical_kinds[i % medical_kinds.size()])
@@ -670,6 +686,12 @@ func finish(success: bool, message: String) -> void:
 		result = "%s\nItens guardados: %d | Venda excedente: %d cr\nContrato: +%d | Abates: %d" % [message,stored,overflow,bonus,kills]
 	else:
 		result = "%s\nSaque perdido: %d cr | Abates: %d\nEquipamento levado foi perdido (AK inicial gratuita)." % [message,bag,kills]
+	var module_name := str(Workshop.MODULES[workshop.deployed].name)
+	var used_module := workshop.deployed > 0
+	workshop.settle(success)
+	raid_weapon.clear()
+	if used_module:
+		result += "\nModulo %s: %s" % [module_name,"recuperado" if success else "perdido"]
 	if armor_condition <= 0:
 		armor_enabled = false
 	if weapon_index != 0 and weapon_stock[weapon_index] <= 0:
@@ -686,6 +708,7 @@ func load_save() -> void:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	if not data is Dictionary:
 		return
+	workshop.load_data(data)
 	bank = maxi(0,int(data.get("bank",150)))
 	stash = int(data.get("stash",0))
 	raids = int(data.get("raids",0))
@@ -713,7 +736,7 @@ func load_save() -> void:
 func save_game() -> void:
 	var file := FileAccess.open(SAVE,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"version":4,"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade,"weapon_stock":weapon_stock,"weapon_index":weapon_index,"armor_condition":armor_condition,"armor_enabled":armor_enabled,"depot":depot}))
+		file.store_string(JSON.stringify({"version":5,"module_stock":workshop.stock,"module_selected":workshop.selected,"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade,"weapon_stock":weapon_stock,"weapon_index":weapon_index,"armor_condition":armor_condition,"armor_enabled":armor_enabled,"depot":depot}))
 
 func buy_upgrade() -> void:
 	var cost := 100 + upgrade*80
@@ -776,6 +799,35 @@ func refresh_loadout() -> void:
 	var unavailable := idx != 0 and weapon_stock[idx] <= 0
 	start_button.disabled = unavailable
 	start_button.text = "SEM ESTOQUE: compre ou selecione outra arma" if unavailable else "INICIAR EXPEDICAO | " + str(weapon().name)
+	refresh_workshop()
+
+func refresh_workshop() -> void:
+	for i in range(Workshop.MODULES.size()):
+		module_choice.set_item_text(i,"%s | %s" % [Workshop.MODULES[i].name,"gratuito" if i == 0 else str(workshop.stock[i])+" em estoque"])
+	var idx := maxi(0,module_choice.selected)
+	var data: Dictionary = Workshop.MODULES[idx]
+	var preview := workshop.configure(WEAPONS[weapon_index],idx)
+	module_info.text = "%s\n\nEquipado: %s\nArma: %s\nCapacidade: %d | Recarga: %.2fs\nDano de jogo: %d" % [data.description,Workshop.MODULES[workshop.selected].name,preview.name,preview.mag,preview.reload,int(preview.damage)+upgrade*5]
+	module_buy.text = "Comprar (%d cr)" % int(data.price)
+	module_buy.disabled = idx == 0 or bank < int(data.price)
+	module_equip.text = "Equipado" if idx == workshop.selected else "Equipar modulo"
+	module_equip.disabled = idx == workshop.selected or not workshop.available(idx)
+
+func purchase_module() -> void:
+	if mode != "base":
+		return
+	var cost := workshop.buy(module_choice.selected,bank)
+	if cost > 0:
+		bank -= cost
+		save_game()
+		show_base()
+
+func equip_module() -> void:
+	if mode != "base" or not workshop.available(module_choice.selected):
+		return
+	workshop.selected = module_choice.selected
+	save_game()
+	refresh_workshop()
 
 func selected_depot_index() -> int:
 	var selection := depot_list.get_selected_items()
@@ -796,6 +848,11 @@ func refresh_depot_actions() -> void:
 	var valid := idx >= 0 and idx < depot.size()
 	sell_button.disabled = not valid
 	recover_button.disabled = true
+	recover_button.text = "Incorporar arma ao estoque"
+	if valid and depot[idx].kind == "Module":
+		var recovered_module := int(depot[idx].get("module_index",0))
+		recover_button.text = "Incorporar modulo a oficina"
+		recover_button.disabled = recovered_module <= 0 or recovered_module >= Workshop.MODULES.size()
 	if valid and depot[idx].kind == "Weapon":
 		var recovered := int(depot[idx].get("weapon_index",0))
 		recover_button.disabled = recovered <= 0 or recovered >= WEAPONS.size()
@@ -820,7 +877,15 @@ func recover_weapon() -> void:
 	if mode != "base":
 		return
 	var idx := selected_depot_index()
-	if idx < 0 or idx >= depot.size() or depot[idx].kind != "Weapon":
+	if idx < 0 or idx >= depot.size():
+		return
+	if depot[idx].kind == "Module":
+		if workshop.recover(int(depot[idx].get("module_index",0))):
+			depot.remove_at(idx)
+			save_game()
+			show_base()
+		return
+	if depot[idx].kind != "Weapon":
 		return
 	var recovered := int(depot[idx].get("weapon_index",0))
 	if recovered <= 0 or recovered >= WEAPONS.size():
@@ -856,6 +921,7 @@ func show_base() -> void:
 	for idx in range(WEAPONS.size()):
 		weapon_choice.set_item_text(idx,"%s | %s" % [WEAPONS[idx].name,"gratuita" if idx == 0 else str(weapon_stock[idx])+" em estoque"])
 	weapon_choice.select(weapon_index)
+	module_choice.select(workshop.selected)
 	refresh_loadout()
 	refresh_depot()
 
@@ -877,7 +943,7 @@ func update_hud() -> void:
 	stamina_bar.show()
 	stamina_bar.value = stamina
 	zone_label.show()
-	zone_label.text = "%s | Zona %s" % [str(raid_layout.name),str(raid_layout.seed)]
+	zone_label.text = "%s | Zona %s | Modulo: %s" % [str(raid_layout.name),str(raid_layout.seed),str(Workshop.MODULES[workshop.deployed].name)]
 	medical_label.show()
 	var medical_status := "Sangramento: %d/3 | Lesao: %s | H kit %d / B bandagem %d / J tala %d" % [medical.bleeding,"SIM" if medical.injury else "nao",medkits,bandages,splints]
 	if not medical.pending.is_empty():
@@ -1049,10 +1115,15 @@ func make_ui() -> void:
 	repair_button = Button.new()
 	column.add_child(repair_button)
 	repair_button.pressed.connect(repair_armor)
+	var tabs := TabContainer.new()
+	tabs.custom_minimum_size.x = 405
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(tabs)
 	var right := VBoxContainer.new()
+	right.name = "Deposito"
 	right.custom_minimum_size.x = 405
 	right.add_theme_constant_override("separation",10)
-	columns.add_child(right)
+	tabs.add_child(right)
 	var depot_title := Label.new()
 	depot_title.text = "DEPOSITO / COMERCIANTE"
 	depot_title.add_theme_font_size_override("font_size",24)
@@ -1080,6 +1151,32 @@ func make_ui() -> void:
 	note.text = "Excedente do deposito e vendido na extracao."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(note)
+	var bench := VBoxContainer.new()
+	bench.name = "Oficina"
+	bench.add_theme_constant_override("separation",12)
+	tabs.add_child(bench)
+	var bench_title := Label.new()
+	bench_title.text = "OFICINA DE EQUIPAMENTOS"
+	bench_title.add_theme_font_size_override("font_size",22)
+	bench.add_child(bench_title)
+	module_choice = OptionButton.new()
+	for entry in Workshop.MODULES:
+		module_choice.add_item(str(entry.name))
+	bench.add_child(module_choice)
+	module_choice.item_selected.connect(func(_idx): refresh_workshop())
+	module_info = Label.new()
+	module_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bench.add_child(module_info)
+	module_buy = Button.new()
+	bench.add_child(module_buy)
+	module_buy.pressed.connect(purchase_module)
+	module_equip = Button.new()
+	bench.add_child(module_equip)
+	module_equip.pressed.connect(equip_module)
+	var bench_note := Label.new()
+	bench_note.text = "Um modulo por expedicao. O modulo equipado e perdido na derrota, mesmo com a AK gratuita. Recupere modulos no deposito ou compre aqui."
+	bench_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bench.add_child(bench_note)
 	var exit := Button.new()
 	exit.text = "Sair"
 	column.add_child(exit)

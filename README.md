@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.7
+# Extraction Zone — prototipo 0.8
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -84,3 +84,9 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 - H: kit medico (+45 vida, 2,5 s); B: bandagem (remove sangramento, 1,2 s); J: tala (remove lesao, 1,8 s). Movimento, disparo, abrir mochila ou dano direto cancelam o tratamento sem consumir o item; o consumo ocorre na conclusao. Sangramento continua durante tratamento. Cinto separado da mochila, limite de 3 por tipo; inicio de raid com 1 kit e 1 bandagem gratuitos. Talas precisam ser encontradas. Suprimentos medicos restantes e ferimentos nao persistem entre raids.
 - Caixas com nomes variados (alimentos, ferramentas, eletronicos, suprimentos militares), continuam contando para contrato e rendem os valores anteriores. Usam os modelos existentes. Pontos medicos e parte dos inimigos mortos fornecem kits, bandagens e talas, com o mesmo modelo e etiquetas distintas. HUD mostra lesoes, quantidades e tratamento em curso; resumo mostra vida final.
 - Teste unitario: `godot --headless --path . --script scripts/tests/medical_test.gd`. Teste manual: sofrer dano, observar sangramento, tentar tratamento andando, testar interrupcao por ataque, concluir bandagem/tala, testar coleta com cinto cheio e extracao. O motor nao esta instalado neste ambiente, portanto os testes ainda nao foram executados.
+
+## Versao 0.8
+- Aba Oficina no posto de comando. Um modulo opcional por expedicao, compativel com as tres armas: Capacidade (90 cr, carregador +30% arredondado para cima), Agilidade (110 cr, recarga -25%) ou Impacto (140 cr, dano de jogo +6). A interface mostra a previa da arma e os valores. Sao modificadores abstratos de gameplay, nao alteracoes reais ou representacao fisica dos acessorios.
+- Modulos comprados ou recuperados no deposito ficam em estoque separado. O modulo equipado e debitado ao iniciar a raid e devolvido apenas na extracao; derrota ou encerramento do jogo durante a raid perde a unidade. A opcao Padrao e gratuita. Um modulo de saque adicional por mapa reutiliza o modelo de caixa de papelao existente; pode ser vendido ou incorporado na oficina.
+- Save v5 com migracao automatica dos campos anteriores; modulos comecam vazios para saves antigos. O nivel global de dano anterior permanece. 
+- Teste unitario: `godot --headless --path . --script scripts/tests/workshop_test.gd`. Teste manual: comprar e equipar, conferir atributos, extrair e morrer com modulo, recuperar item do deposito, reiniciar e conferir save. Testes do motor ainda pendentes.
