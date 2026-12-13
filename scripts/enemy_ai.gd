@@ -124,12 +124,12 @@ func steer(game, actor: Actor, target: Vector3, delta: float) -> Vector3:
 
 # A* handles static scenery; existing corridor checks handle moving actors.
 func navigate(game, actor: Actor, target: Vector3, delta: float) -> Vector3:
+	actor.ai_route_timer -= delta
 	var difference := target-actor.position
 	difference.y = 0.0
 	if difference.length_squared() < 0.36:
 		actor.ai_route.clear()
 		return Vector3.ZERO
-	actor.ai_route_timer -= delta
 	if actor.ai_route_timer <= 0.0 or actor.ai_route_goal.distance_squared_to(target) > 4.0:
 		actor.ai_route = game.navigation.route(actor.position,target)
 		actor.ai_route_goal = target
@@ -217,7 +217,7 @@ func tick(game, actor: Actor, delta: float) -> void:
 	else:
 		actor.ai_cover_valid = false
 		actor.ai_state = "PATROL"
-		if actor.position.distance_squared_to(actor.patrol) < 1.1 or (actor.ai_route.is_empty() and actor.ai_route_timer > 0.0):
+		if actor.position.distance_squared_to(actor.patrol) < 1.1:
 			actor.ai_patrol_wait += delta
 			target = actor.position
 			if actor.ai_patrol_wait >= 1.2:
@@ -230,6 +230,11 @@ func tick(game, actor: Actor, delta: float) -> void:
 		else:
 			actor.ai_patrol_wait = 0.0
 			target = actor.patrol
+			if actor.ai_route.is_empty() and actor.ai_route_timer > 0.0:
+				# Choose a fresh patrol point after a failed route rather than freezing.
+				actor.patrol = actor.position
+				actor.ai_route_timer = 0.0
+				target = actor.position
 	target.x = clampf(target.x,-42.0,42.0)
 	target.z = clampf(target.z,-42.0,42.0)
 	var direction := navigate(game,actor,target,delta)

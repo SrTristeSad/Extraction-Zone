@@ -14,6 +14,7 @@ const RaidAudio = preload("res://scripts/raid_audio.gd")
 const ShotFX = preload("res://scripts/shot_fx.gd")
 const SHOT_HEIGHT := 1.15
 const SAVE = "user://extraction_zone.json"
+var save_path := SAVE
 const LIMIT = 44.0
 var rng := RandomNumberGenerator.new()
 var world: Node3D
@@ -341,7 +342,18 @@ func start_raid() -> void:
 		return
 	var available := RaidLayout.available_profiles()
 	var chosen := region_choice.get_selected_id()-1
-	var candidate := RaidLayout.build_for(rng.randi(),available,chosen,RaidLayout.nature_ready())
+	var candidate: Dictionary = {}
+	var nature := RaidLayout.nature_ready()
+	for attempt in range(6):
+		var plan := RaidLayout.build_for(rng.randi(),available,chosen,nature)
+		navigation.build(plan)
+		if navigation.connected(plan):
+			candidate = plan
+			break
+	if candidate.is_empty():
+		result = "Nao foi possivel gerar uma zona conectada. Tente novamente. Nenhum equipamento consumido."
+		show_base()
+		return
 	var scenery_paths := PackedStringArray()
 	for entry in candidate.props + candidate.trees:
 		var path := RaidLayout.asset_path(str(entry.asset))
@@ -372,7 +384,6 @@ func start_raid() -> void:
 	overlay.hide()
 	raid_layout = candidate
 	make_world()
-	navigation.build(raid_layout)
 	enemies.clear()
 	loot.clear()
 	ammo = int(weapon().mag)
@@ -924,9 +935,9 @@ func finish(success: bool, message: String) -> void:
 	show_base()
 
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE):
+	if not FileAccess.file_exists(save_path):
 		return
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if not data is Dictionary:
 		return
 	workshop.load_data(data)
@@ -955,7 +966,7 @@ func load_save() -> void:
 			depot.append(item)
 
 func save_game() -> void:
-	var file := FileAccess.open(SAVE,FileAccess.WRITE)
+	var file := FileAccess.open(save_path,FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"version":5,"module_stock":workshop.stock,"module_selected":workshop.selected,"bank":bank,"stash":stash,"raids":raids,"wins":wins,"upgrade":upgrade,"weapon_stock":weapon_stock,"weapon_index":weapon_index,"armor_condition":armor_condition,"armor_enabled":armor_enabled,"depot":depot}))
 
@@ -1350,7 +1361,7 @@ func make_ui() -> void:
 	column.custom_minimum_size.x = 475
 	columns.add_child(column)
 	base_title = Label.new()
-	base_title.text = "EXTRACTION ZONE 0.14"
+	base_title.text = "EXTRACTION ZONE 0.14.1"
 	base_title.add_theme_font_size_override("font_size",38)
 	base_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(base_title)

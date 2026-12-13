@@ -5,6 +5,8 @@ const CLEARANCE := 0.55
 var grid := AStarGrid2D.new()
 
 func build(plan: Dictionary) -> void:
+	# update() is a no-op when the grid is not dirty. Recreate it per raid.
+	grid = AStarGrid2D.new()
 	grid.region = Rect2i(-HALF,-HALF,HALF*2+1,HALF*2+1)
 	grid.cell_size = Vector2.ONE
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -63,3 +65,14 @@ func route(start: Vector3, target: Vector3) -> PackedVector3Array:
 	for id in grid.get_id_path(from,to,false):
 		points.append(Vector3(id.x,0,id.y))
 	return points
+
+# Reject a disconnected map before deploying equipment. Check actual planned goals.
+func connected(plan: Dictionary) -> bool:
+	var start: Vector3 = plan.spawn
+	for destination in plan.exits + plan.enemies + plan.health:
+		if route(start,destination).is_empty():
+			return false
+	for crate in plan.crates:
+		if route(start,crate.position).is_empty():
+			return false
+	return true

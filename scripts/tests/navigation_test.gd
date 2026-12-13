@@ -21,9 +21,20 @@ func _initialize() -> void:
 			detour = true
 	if not detour:
 		failures += 1
+	nav.build({"props":[],"trees":[]})
+	if nav.grid.is_point_solid(Vector2i.ZERO):
+		push_error("Old obstacle survived grid rebuild")
+		failures += 1
+	var clear_path := nav.route(Vector3(-6,0,0),Vector3(6,0,0))
+	if clear_path.size() != 13:
+		push_error("Empty map should allow direct route")
+		failures += 1
 	for seed_value in range(48):
 		var plan := Layout.build_for(seed_value,[0,1,2,3,4,5],seed_value%6,false)
 		nav.build(plan)
+		if not nav.connected(plan):
+			push_error("Disconnected layout: "+str(seed_value))
+			failures += 1
 		for exit in plan.exits:
 			if nav.route(plan.spawn,exit).is_empty():
 				push_error("Disconnected extraction: "+str(seed_value))

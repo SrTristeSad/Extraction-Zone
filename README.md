@@ -1,4 +1,4 @@
-# Extraction Zone — prototipo 0.14
+# Extraction Zone — prototipo 0.14.1
 
 Extraction shooter single-player, 3D, vista elevada, desenvolvido para Godot 4.x (renderizador Compatibility). Nome provisório.
 
@@ -136,3 +136,8 @@ Feche o Godot e execute `atualizar.bat` na pasta do jogo. O script baixa somente
 
 ### Validacao automatizada
 O workflow `Godot validation` importa os modelos, verifica erros de script, executa os testes em `scripts/tests/` e inicia a cena principal em modo headless com Godot 4.4.1. Consulte a aba Actions. Nao substitui teste visual, de controles ou dos assets complementares opcionais.
+
+## Versao 0.14.1 — correcao de navegacao
+- Primeiro CI: importacao e testes de faccao/memoria, layout e medicina passaram; teste de navegacao relatou 177 falhas. A grade era reutilizada sem invalidar o estado de celulas solidas. Agora cada build cria uma nova grade. Teste de regressao confirma que obstaculo anterior nao permanece ao reconstruir.
+- Antes de debitar equipamento, valida conectividade de spawn, extracoes, NPCs e suprimentos; tenta ate seis seeds, mantendo o perfil escolhido. Se nenhuma serve, retorna ao menu sem perda. Corrigido temporizador de rota em repouso e recuperacao de patrulha sem rota.
+- Novo teste de integracao abre uma raid real, aguarda 90 frames de fisica, verifica NPCs e saque e retorna ao posto. Usa save isolado. Ainda aguarda resultado da nova execucao CI; nao afirma que os testes passaram.
